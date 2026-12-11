@@ -10,6 +10,7 @@ import scipy as sc
 import numpy as np
 import xarray as xr
 import matplotlib.pyplot as plt
+import matplotlib.colors as colors
 import matplotlib.tri as mtri
 from scipy.interpolate import NearestNDInterpolator
 import comparison_metrics as cm
@@ -176,6 +177,299 @@ def ion_dens(filename, makeplot=False):
         plt.show()
 
     return dens, solrz, solzz, time
+
+def load_cql3d_f(filenameCQL3D, gridsize=100, eCutoff = 25e3, eNBI=22e3, makeplot=False, logplot=True, saveplot=False):
+    """
+    This function loads the distribution functions calculated at the midplane from a CQL3D output file.
+
+    Parameters
+    ----------
+    filenameCQL3D : str
+        filename for the CQL3D simuation output file
+    gridsize: int
+        Size of the velocity grid.
+        The shape of f is gridsize x 2*gridsize since v_par is already calculated for both positive and negative values.
+        The default is 100.
+    eCutoff : float
+        Energy (in eV) above with the distribution function is thrown away.
+        This is done to redice the size of f for later 4D integrations.
+        Default is 25keV.
+    eNBI : float
+        Full energy (in eV) of the NBI in the simulation.
+        Used to normalize the axes of the plots (v_0 and E_0).
+        Default is 22keV.
+    makeplot : bool, False
+        Make a plot of the data.
+        Only the innermost distribution function is plotted as a test case.
+    logplot : bool, True
+        True : Contours of the distribution function plot are in log scale
+        False: Contours are linear scale
+    saveplot : bool, False
+        Save the plot of the distribution function in /home/sanwalka/shinethru/plots/.
+        The filename is built from the simulation name and timestep in filenameCQL3D.
+
+    Returns
+    -------
+    Y : np.array
+        Velocity array.
+        To get the 1D array, use Y[0,:].
+        Units - m/s
+    X : np.array
+        Normalized pitch angle array.
+        To get the 1D array, use X[:,0].
+        Units - normalized. 0 = v_perp ; 1 = v_par
+    rArr : np.array
+        Radial positions where the distribution function is computed.
+        Units : m
+    f : np.array
+        Density normalized distribution function.
+        1st index - radial position
+        2nd index - pitch angle
+        3rd index - velocity
+    """
+
+    # Open the file
+    ds = xr.open_dataset(filenameCQL3D,
+                         decode_timedelta=False)
+
+    # Distribution function [Gen. species dim x R x xdim x ydim]
+    f = ds['f'].values
+
+    # 1st set is ions. 2nd set is electrons
+    f = f[0]
+
+    # r-values at the midplane
+    # [cm] to [m]
+    solrz = ds['solrz'].values * 1e-2
+    rArr = solrz[:, 0]
+
+    # Pitch angle array (goes uniformly from 0 to pi). The grid varies
+    # slightly per flux surface (row) - both endpoints are always exactly 0
+    # and pi, but the interior spacing differs by up to a few percent
+    # between the innermost and outermost surfaces in practice - so this
+    # keeps the full per-surface grid rather than collapsing to row 0 and
+    # reusing it for every surface, which would mislabel each surface's f
+    # by that same few percent in xsi.
+    yAll = ds['y'].values
+    # Flip ordering (per row) to match output convention from egedal_f_obj
+    yAll = yAll[:, ::-1]
+    f = f[:, :, ::-1]
+    # Go from cql3d convention of [0, pi] to egedal_f convention [-1, 1]
+    xsiAll = np.cos(yAll)
+    
+    # Normalized momentum-per-mass array
+    x = ds['x'].values
+    
+    # Velocity normalization factor
+    vnorm = ds['vnorm'].values
+
+    # Velocity array in m/s
+    vel = vnorm * x / 100
+
+    # Transpose f to match indexing convention from egedal_f_obj
+    # np.ascontiguousarray makes operations on f faster later
+    f = np.ascontiguousarray(f.transpose(0, 2, 1))
+
+    # Cleanup the data
+    f = np.nan_to_num(f, nan=0.0, posinf=0.0, neginf=0.0)
+    f[f<=0] = 1e-5
+
+    # Resize f and vel, xsi to be gridsize x 2*gridsize
+    # We do this by simply throwing away the high energy tail where there are basically no particles.
+    oldShape = f.shape
+    newShape = (oldShape[0], 2*gridsize, gridsize)
+
+    # print(f'old f.shape = {f.shape}')
+    # print(f'old xsi.shape = {xsi.shape}')
+    # print(f'old vel.shape = {vel.shape}')
+
+    vCutoff = np.sqrt(2*eCutoff*sc.constants.e / (2*sc.constants.m_p)) * 1.1
+    newVel = np.linspace(vel.min(), vCutoff, gridsize)
+
+    # Endpoints of xsiAll are exactly +/-1 for every flux surface (y always
+    # runs from 0 to pi), so a single shared target grid is safe even
+    # though the source grid it's interpolated from is per-surface below.
+    newXsi = np.linspace(-1, 1, 2*gridsize)
+    newGrid = np.stack(np.meshgrid(newXsi, newVel, indexing='ij'), axis=-1)
+
+    newF = np.empty(newShape)
+
+    for i in range(oldShape[0]):
+
+        interp = sc.interpolate.RegularGridInterpolator((xsiAll[i], vel), f[i],
+                                                        bounds_error=False,
+                                                        fill_value=0)
+        newF[i] = interp(newGrid)
+
+    f = np.copy(newF)
+    xsi = np.copy(newXsi)
+    vel = np.copy(newVel)
+
+    # print(f'new f.shape = {f.shape}')
+    # print(f'new xsi.shape = {xsi.shape}')
+    # print(f'new vel.shape = {vel.shape}')
+
+    # Generate 2D arrays from the 1D arrays
+    Y, X = np.meshgrid(vel, xsi)
+
+    #### Normalize to the density from the CQL3D output itself
+
+    # Load the radial density profile from the CQL3D output [Time x R x Z x Species]
+    dens = ds['densz1'].values
+    # [cm^-3] to [m^-3]
+    dens *= 1e6
+    # 1st one is ions, the 2nd is electrons.
+    dens = dens[:, :, :, 0]
+    # Pick the last timestep
+    dens = dens[-1, :, :]
+    # Get the radial profile at the midplane (z=0)
+    dens = dens[:, 0]
+
+    # Calculate the integral from f(v,xsi) to get the density profile
+    densProfile = np.zeros(len(rArr))
+    for i in range(len(rArr)):
+
+        integrand = 2 * np.pi * f[i] * (Y**2) # spherical coordinates jacobian
+        densProfile[i] = np.trapezoid(np.trapezoid(integrand, xsi, axis=0), vel, axis=0)
+
+    # Normalize f with the density from the CQL3D output
+    f *= (dens / densProfile)[:, np.newaxis, np.newaxis]
+
+    if makeplot:
+
+        # Convert the velocity grids to vPar and vPerp for plotting
+        vPar = Y * X
+        vPerp = Y * np.sqrt(1-X**2)
+
+        # Left - f(v_par, v_perp). Right - pitch-angle integrated speed distribution
+        # Small figure so the fonts are larger relative to the plot
+        fig, (ax, ax2) = plt.subplots(1, 2, figsize=(14, 6), tight_layout=True)
+        
+        # Normalize first, then clip to log-safe minimum BEFORE passing to contourf
+        f_norm = f / np.max(f)
+        # Plot the innermost distribution function for reference
+        f_norm = f_norm[0]
+
+        # Convert the NBI full energy to velocity (v_0) to normalize the axes
+        vNBI = np.sqrt(2*eNBI*sc.constants.e / (2*sc.constants.m_p))
+
+        if logplot:
+            vmin_log = 1e-6
+            f_norm = np.clip(f_norm, a_min=vmin_log, a_max=1)  # kill exact zeros
+            
+            levels = np.logspace(np.log10(vmin_log), 0, 100)   # log-spaced levels
+            
+            pltObj = ax.contourf(vPar/vNBI, vPerp/vNBI, f_norm,
+                                norm=colors.LogNorm(vmin=vmin_log, vmax=1),
+                                levels=levels,
+                                extend='neither')
+            
+            cbar = fig.colorbar(pltObj, ax=ax)
+            cbar.set_label(r'f/f$_{max}$')
+            cbar.set_ticks([1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0])
+            cbar.set_ticklabels([r'$10^{-6}$', r'$10^{-5}$', r'$10^{-4}$', r'$10^{-3}$', r'$10^{-2}$', r'$10^{-1}$', r'$10^{0}$'])
+
+        else:
+            f_norm = np.clip(f_norm, a_min=0, a_max=1)
+
+            levels = np.linspace(0, 1, 100)
+
+            pltObj = ax.contourf(vPar/vNBI, vPerp/vNBI, f_norm,
+                                 levels=levels,
+                                 extend='neither')
+
+            cbar = fig.colorbar(pltObj, ax=ax)
+            cbar.set_label(r'Normalized f$(v_{||}, v_{\perp})$')
+            cbar.set_ticks([0, 0.5, 1])
+
+        # f is symmetric about v_par = 0, so only show v_par >= 0
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_xticks([0, 0.5, 1], labels=['0', '0.5', '1'])
+        ax.set_yticks([0, 0.5, 1], labels=['0', '0.5', '1'])
+        ax.set_aspect('equal')
+        ax.set_xlabel(r'$v_{||}/v_0$')
+        ax.set_ylabel(r'$v_{\perp}/v_0$')
+        ax.set_title(r'$f_{z=0}(v_{||}, v_{\perp})$')
+
+        # Neutral densities of the simulation (parsed from the simulation name in the file path)
+        mainVesselDens, gasBoxDens = parse_simulation_name(filenameCQL3D)
+        if mainVesselDens is not None:
+            ax.text(0.03, 0.97,
+                    f'Main Vessel: {density_label(mainVesselDens)}\nGas Box: {density_label(gasBoxDens)}',
+                    transform=ax.transAxes, ha='left', va='top', fontsize=16,
+                    bbox=dict(boxstyle='round', facecolor='white', alpha=1))
+
+        # Integrate the innermost distribution function over pitch angle to get the energy distribution
+        # dN/dE = (dN/dv) / (m*v) = (1/m) int 2*pi*v f(v, xsi) dxsi
+        # The normalization removes the constant 1/m
+        velArr = Y[0, :]
+        mIon = 2 * sc.constants.m_p
+        energyArr = 0.5 * mIon * velArr**2 / sc.constants.e # [eV]
+        energyDist = np.trapezoid(2 * np.pi * f[0] * Y, xsi, axis=0)
+        energyDist /= np.max(energyDist)
+
+        ax2.plot(energyArr/eNBI, energyDist, linewidth=2)
+        ax2.set_yscale('log')
+        # Keep the y-limits set by the data so the Maxwellian tail does not stretch the axis
+        yLim = ax2.get_ylim()
+
+        # Fit a Maxwellian to the cold component, dN/dE = A * sqrt(E) * exp(-E/T)
+        # Taking the log makes this linear in (log A, 1/T)- log(dN/dE) - 0.5*log(E) = log(A) - E/T
+        # The fit uses the points from E=0 up to where dN/dE falls below 10% of its peak (past the peak),
+        # where the beam ions are a negligible fraction of the distribution
+        iPeak = np.argmax(energyDist)
+        iEnd = iPeak + np.argmax(energyDist[iPeak:] < 0.1)
+        fitIdx = np.arange(1, iEnd) # Skip E=0, where log(E) is undefined
+        fitMatrix = np.vstack([np.ones(len(fitIdx)), energyArr[fitIdx]]).T
+        fitCoeffs = np.linalg.lstsq(fitMatrix,
+                                    np.log(energyDist[fitIdx]) - 0.5*np.log(energyArr[fitIdx]),
+                                    rcond=None)[0]
+        tCold = -1 / fitCoeffs[1] # [eV]
+        maxwellianDist = np.exp(fitCoeffs[0]) * np.sqrt(energyArr) * np.exp(-energyArr/tCold)
+
+        tColdLabel = f'{tCold:.0f} eV' if tCold < 1e3 else f'{tCold*1e-3:.3g} keV'
+        ax2.plot(energyArr/eNBI, maxwellianDist, color='red', linestyle='dashed', linewidth=2,
+                 label=rf'Maxwellian, $T$ = {tColdLabel}')
+        ax2.set_ylim(yLim)
+
+        # Full, 1/2 and 1/3 energy components of the NBI
+        for eComp, compColor, compLabel in zip([1, 1/2, 1/3],
+                                               ['0', '0.4', '0.65'],
+                                               [rf'$E_0$ = {eNBI*1e-3:.3g} keV', r'$E_0/2$', r'$E_0/3$']):
+            ax2.axvline(eComp, color=compColor, linestyle='dashed', linewidth=2, label=compLabel)
+
+        # Log x-axis so the cold component is resolved. Start at the first non-zero energy
+        ax2.set_xscale('log')
+        ax2.set_xlim(energyArr[1]/eNBI, energyArr.max()/eNBI)
+        ax2.set_box_aspect(1)
+        ax2.set_xlabel(r'$E/E_0$')
+        ax2.set_ylabel('Normalized Count')
+        ax2.set_title(r'$dN/dE$')
+        ax2.legend(fontsize=14, loc='lower left', framealpha=1)
+
+        if saveplot:
+
+            # The CQL3D files are stored under-
+            # [SIMULATION DIR.]/simulation_results/[TIME]/components/fp__cql3dm_4/WHAM.nc
+            # Use the simulation name and timestep to label the plot
+            pathParts = os.path.normpath(filenameCQL3D).split(os.sep)
+            if 'simulation_results' in pathParts:
+                idx = pathParts.index('simulation_results')
+                fileLabel = f'{pathParts[idx-1]}_t{pathParts[idx+1]}'
+            else:
+                fileLabel = os.path.splitext(os.path.basename(filenameCQL3D))[0]
+
+            # Make a directory to store plots if it does not already exist
+            saveDir = '/home/sanwalka/shinethru/plots'
+            os.makedirs(saveDir, exist_ok=True)
+
+            scaleLabel = 'log' if logplot else 'linear'
+            plt.savefig(saveDir + f'/{fileLabel}_midplane_f_innermost_{scaleLabel}.png', dpi=300, bbox_inches='tight')
+
+        plt.show()
+
+    return Y, X, rArr, f
 
 def generate_single_interpolation(plasmaDens, solrz, solzz, makeplot=False):
     """
@@ -1545,7 +1839,8 @@ def load_experimental_data(shotnum, makeplot=False, symmetrize=True, nInnerSkip=
     return detDictList
 
 def compare_simulation_and_experiment(simulationName, shotnum, metric=cm.normalized_mean_abs_error, redoAnalysis=False, makeplot=False, saveplot=False, tExpStart=None, tExpStop=None,
-                                      diodeArrayNum=1, axuvTMin=None, axuvTMax=None, redoSynthetic=False, detectorsToDrop=None):
+                                      diodeArrayNum=1, axuvTMin=None, axuvTMax=None, redoSynthetic=False, detectorsToDrop=None,
+                                      annotateRegions=True, steadyStateTol=0.05):
     """
     Compare the plasma density profiles between the CQL3D + KN1D simulation and the experimental result
 
@@ -1599,6 +1894,15 @@ def compare_simulation_and_experiment(simulationName, shotnum, metric=cm.normali
         Indices (in detDictList) of the detectors with bad data, which are left out of the comparison.
         These are 0-indexed, i.e. detector 6 (no signal) is index 5.
         Default is None, which discards defaultDetectorsToDrop (the railed detector, index 15).
+    annotateRegions : bool
+        With makeplot, also plot the innermost chord vs. time for the simulation and experiment,
+        and a copy of the comparison with the transient and steady state regions marked.
+        The steady state starts when the innermost chord flat-tops (see steady_state_time()).
+        Default is True.
+    steadyStateTol : float
+        Fractional deviation from the flat-top level of the innermost chord still counted as
+        steady state.
+        Default is 0.05.
 
     Returns
     -------
@@ -1760,13 +2064,6 @@ def compare_simulation_and_experiment(simulationName, shotnum, metric=cm.normali
             
     if makeplot:
 
-        import matplotlib.ticker as ticker
-
-        # Plot the comparison
-        # The axes have an equal aspect, so a wide figure only leaves whitespace beside them
-        fig = plt.figure(figsize=(8, 6), layout='constrained')
-        ax = fig.add_subplot(111)
-
         # Only look at the data between tExpStart and tExpStop
         if tExpStart != None and tExpStop != None:
 
@@ -1776,50 +2073,549 @@ def compare_simulation_and_experiment(simulationName, shotnum, metric=cm.normali
             expTimeArr = expTimeArr[startIdx:stopIdx]
             comparisonArr = comparisonArr[:, startIdx:stopIdx]
 
-        X, Y = np.meshgrid(expTimeArr*1e3, simTimeArr*1e3)
-
-        # Define explicit log-spaced levels
-        # Ignore any non-finite values (e.g. overflow in the metric)
-        finiteArr = comparisonArr[np.isfinite(comparisonArr)]
-        vmin = max(1e-5, finiteArr.min())  # Avoid zeros/negatives
-        vmax = finiteArr.max()
-        logLevels = np.logspace(np.log10(vmin), np.log10(vmax), 100)
-
-        pltObj = ax.contourf(X, Y, comparisonArr, 
-                            levels = logLevels,
-                            locator = ticker.LogLocator(),
-                            cmap = 'viridis')
-
-        ax.set_xlabel('Experimental Time [ms]')
-        ax.set_ylabel('Simulation Time [ms]')
-
-        ax.set_aspect('equal')
-
-        # Label the simulation by its neutral densities, falling back on its name if they
-        # cannot be parsed out of it
-        mainVesselDens, gasBoxDens = parse_simulation_name(simulationName)
-        if mainVesselDens is not None:
-            ax.set_title(f'{shotnum} vs. \n Main Vessel {density_label(mainVesselDens)}, '
-                         f'Gas Box {density_label(gasBoxDens)}')
-        else:
-            ax.set_title(f'{shotnum} vs. {simulationName}')
-
-        cbar = fig.colorbar(pltObj)
-        cbar.locator = ticker.LogLocator(base=10.0, numticks=10)
-        cbar.update_ticks()
-        cbar.set_label("Comparison", rotation=90)
+        saveDir = '/home/sanwalka/shinethru/plots'
+        saveStem = saveDir + f'/{shotnum}_vs_{simulationName}_{metricName}_extension{drop_suffix(detectorsToDrop)}'
 
         if saveplot:
-
             # Make a directory to store plots if it does not already exist
-            saveDir = '/home/sanwalka/shinethru/plots'
             os.makedirs(saveDir, exist_ok=True)
 
-            plt.savefig(saveDir+f'/{shotnum}_vs_{simulationName}_{metricName}_extension{drop_suffix(detectorsToDrop)}.png', dpi=300, bbox_inches='tight')
+        #### Plain comparison
+
+        fig, ax = plot_comparison_contour(comparisonArr, simTimeArr, expTimeArr, simulationName, shotnum)
+
+        if saveplot:
+            fig.savefig(saveStem + '.png', dpi=300, bbox_inches='tight')
+
+        if annotateRegions:
+
+            #### Innermost chord vs. time, with the start of the flat-top marked
+
+            ss = steady_state_window(simulationName, shotnum, expTimeArr, simTimeArr,
+                                     diodeArrayNum = diodeArrayNum,
+                                     axuvTMin = axuvTMin,
+                                     axuvTMax = axuvTMax,
+                                     detectorsToDrop = detectorsToDrop,
+                                     steadyStateTol = steadyStateTol)
+
+            figTrace = plot_innermost_chord_traces(expTimeArr, ss['expSignal'], ss['tExpSteady'],
+                                                   simTimeArr, ss['simSignal'], ss['tSimSteady'],
+                                                   ss['innerImpactParam'], simulationName, shotnum)
+
+            if saveplot:
+                figTrace.savefig(saveDir + f'/{shotnum}_vs_{simulationName}_innermost_chord{drop_suffix(detectorsToDrop)}.png',
+                                 dpi=300, bbox_inches='tight')
+
+            #### Comparison with the transient and steady state regions marked
+
+            figRegions, axRegions = plot_comparison_contour(comparisonArr, simTimeArr, expTimeArr, simulationName, shotnum)
+            steadyMean = steady_state_average(comparisonArr, simTimeArr, expTimeArr,
+                                              ss['tExpSteady'], ss['tSimSteady'], ss['tExpEnd'])
+            annotate_steady_state_regions(axRegions, expTimeArr, simTimeArr,
+                                          ss['tExpSteady'], ss['tSimSteady'], ss['tExpEnd'],
+                                          steadyMean = steadyMean)
+
+            if saveplot:
+                figRegions.savefig(saveStem + '_regions.png', dpi=300, bbox_inches='tight')
 
         plt.show()
 
     return comparisonArr, simTimeArr, expTimeArr
+
+def plot_comparison_contour(comparisonArr, simTimeArr, expTimeArr, simulationName, shotnum):
+    """
+    Contour plot of the comparison between a simulation and a shot.
+
+    Parameters
+    ----------
+    comparisonArr : np.array
+        Comparison between the simulation and experiment.
+        [simulation time x experimental time]
+    simTimeArr : np.array
+        Corresponding simulation time. [s]
+    expTimeArr : np.array
+        Corresponding experimental time. [s]
+    simulationName : str
+        Name of the simulation, used for the title.
+    shotnum : int
+        Shot number, used for the title.
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+    ax : matplotlib.axes.Axes
+    """
+
+    import matplotlib.ticker as ticker
+
+    # The axes have an equal aspect, so a wide figure only leaves whitespace beside them
+    fig = plt.figure(figsize=(8, 6), layout='constrained')
+    ax = fig.add_subplot(111)
+
+    X, Y = np.meshgrid(expTimeArr*1e3, simTimeArr*1e3)
+
+    # Define explicit log-spaced levels
+    # Ignore any non-finite values (e.g. overflow in the metric)
+    finiteArr = comparisonArr[np.isfinite(comparisonArr)]
+    vmin = max(1e-5, finiteArr.min())  # Avoid zeros/negatives
+    vmax = finiteArr.max()
+    logLevels = np.logspace(np.log10(vmin), np.log10(vmax), 100)
+
+    pltObj = ax.contourf(X, Y, comparisonArr,
+                        levels = logLevels,
+                        locator = ticker.LogLocator(),
+                        cmap = 'viridis')
+
+    ax.set_xlabel('Experimental Time [ms]')
+    ax.set_ylabel('Simulation Time [ms]')
+
+    ax.set_aspect('equal')
+
+    ax.set_title(comparison_title(simulationName, shotnum))
+
+    cbar = fig.colorbar(pltObj)
+    cbar.locator = ticker.LogLocator(base=10.0, numticks=10)
+    cbar.update_ticks()
+    cbar.set_label("Comparison", rotation=90)
+
+    return fig, ax
+
+def comparison_title(simulationName, shotnum):
+    """
+    Title of a plot comparing a simulation to a shot.
+
+    The simulation is labelled by its neutral densities, falling back on its name if they
+    cannot be parsed out of it.
+
+    Parameters
+    ----------
+    simulationName : str
+        Name of the simulation.
+    shotnum : int
+        Shot number.
+
+    Returns
+    -------
+    title : str
+    """
+
+    mainVesselDens, gasBoxDens = parse_simulation_name(simulationName)
+
+    if mainVesselDens is not None:
+        return (f'{shotnum} vs. \n Main Vessel {density_label(mainVesselDens)}, '
+                f'Gas Box {density_label(gasBoxDens)}')
+
+    return f'{shotnum} vs. {simulationName}'
+
+def innermost_chord_traces(simulationName, shotnum, expTimeArr, diodeArrayNum=1, axuvTMin=None, axuvTMax=None,
+                           detectorsToDrop=None, expActiveFrac=0.1):
+    """
+    Experimental and simulated line-integrated density of the innermost working chord vs. time.
+
+    The innermost chord is the one with the smallest |impact parameter| that still has data after
+    the bad detectors are discarded.
+
+    The extended synthetic signal depends on both the simulated and the experimental time, through
+    the AXUV plasma radius. For the innermost chord that dependence is weak (a few %), so the
+    simulated trace is the average over the experimental times in expTimeArr during which the
+    experiment is active (see experiment_end_time()).
+
+    Both the experimental data and the extended synthetic signal are loaded from their caches, so
+    this is cheap once compare_simulation_and_experiment() has been run.
+
+    Parameters
+    ----------
+    simulationName : str
+        Name of the simulation.
+    shotnum : int
+        Shot number.
+    expTimeArr : np.array
+        Experimental times the experimental trace is interpolated onto, and the simulated trace is
+        averaged over. [s]
+    diodeArrayNum : int
+        The diode array the AXUV plasma radius of the extension is taken from.
+        Default is 1.
+    axuvTMin : float
+        Start of the AXUV time window. [s]
+        Default is None.
+    axuvTMax : float
+        End of the AXUV time window. [s]
+        Default is None.
+    detectorsToDrop : list of int
+        Indices (in detDictList) of the discarded detectors.
+        Default is None, which discards defaultDetectorsToDrop.
+    expActiveFrac : float
+        Fraction of its peak the experimental signal has to be above for the experiment to count
+        as active (see experiment_end_time()).
+        Default is 0.1.
+
+    Returns
+    -------
+    innerImpactParam : float
+        Impact parameter of the innermost working chord. [mm]
+    expSignal : np.array
+        Experimental line-integrated density on expTimeArr. [m^-2]
+    simSignal : np.array
+        Simulated line-integrated density on the simulation timebase. [m^-2]
+    tExpEnd : float
+        Last time in expTimeArr at which the experiment is active. [s]
+    """
+
+    if detectorsToDrop is None:
+        detectorsToDrop = defaultDetectorsToDrop
+
+    detDictList = load_experimental_data(shotnum, detectorsToDrop=detectorsToDrop)
+
+    # Innermost chord that has data [mm]
+    impactParams = np.array([np.abs(detDict['impact_param_vertical']) if detDict['line_integrated_density'] is not None
+                             else np.inf for detDict in detDictList])
+    innerIdx = np.argmin(impactParams)
+    innerDict = detDictList[innerIdx]
+
+    expSignal = np.interp(expTimeArr, innerDict['time_arr_slow'], innerDict['line_integrated_density'])
+
+    tExpEnd = experiment_end_time(expTimeArr, expSignal, frac=expActiveFrac)
+
+    # [simTime x expTime x detector]
+    syntheticSignal, _, synthExpTime = time_dependent_see_detector_extended(
+        simulationName, shotnum, detDictList,
+        diodeArrayNum = diodeArrayNum,
+        axuvTMin = axuvTMin,
+        axuvTMax = axuvTMax)
+
+    # Average over the experimental times being plotted while the experiment is active. Half a
+    # sample of slack is allowed so that floating point differences do not drop the end points.
+    dt = np.median(np.diff(synthExpTime)) / 2
+    inWindow = (synthExpTime >= expTimeArr.min() - dt) & (synthExpTime <= tExpEnd + dt)
+    simSignal = syntheticSignal[:, inWindow, innerIdx].mean(axis=1)
+
+    return innerDict['impact_param_vertical'], expSignal, simSignal, tExpEnd
+
+def experiment_end_time(time, signal, frac=0.1):
+    """
+    Last time at which the experiment is active.
+
+    When the plasma ends, the innermost chord drops from its flat-top straight to the noise floor
+    (~1% of its peak), so the experiment is active up to the last time the signal is above frac
+    of its peak. The exact value of frac hardly matters because the drop is so sharp.
+
+    Parameters
+    ----------
+    time : np.array
+        Time array. [s]
+    signal : np.array
+        Experimental signal of the innermost chord on that time array.
+    frac : float
+        Fraction of the peak the signal has to be above to count as active.
+        Default is 0.1.
+
+    Returns
+    -------
+    tEnd : float
+        Last active time. [s]
+    """
+
+    active = np.nonzero(signal >= frac * np.max(signal))[0]
+
+    return time[active[-1]]
+
+def steady_state_window(simulationName, shotnum, expTimeArr, simTimeArr, diodeArrayNum=1, axuvTMin=None, axuvTMax=None,
+                        detectorsToDrop=None, steadyStateTol=0.05, verbose=True):
+    """
+    Find where the simulation and the experiment are each in steady state, using the innermost chord.
+
+    The experiment is only looked at while it is active (up to tExpEnd), so that the time after
+    the plasma ends does not count as part of its flat-top.
+
+    Parameters
+    ----------
+    simulationName : str
+        Name of the simulation.
+    shotnum : int
+        Shot number.
+    expTimeArr : np.array
+        Experimental times of the comparison. [s]
+    simTimeArr : np.array
+        Simulation times of the comparison. [s]
+    diodeArrayNum, axuvTMin, axuvTMax, detectorsToDrop :
+        See compare_simulation_and_experiment().
+    steadyStateTol : float
+        Fractional deviation from the flat-top level still counted as steady state.
+        Default is 0.05.
+    verbose : bool
+        Print the times found.
+        Default is True.
+
+    Returns
+    -------
+    ss : dict
+        'innerImpactParam' : impact parameter of the innermost chord [mm]
+        'expSignal'        : experimental trace on expTimeArr [m^-2]
+        'simSignal'        : simulated trace on simTimeArr [m^-2]
+        'tExpEnd'          : last time the experiment is active [s]
+        'tExpSteady'       : start of the experimental steady state [s]
+        'tSimSteady'       : start of the simulated steady state [s]
+    """
+
+    innerImpactParam, expSignal, simSignal, tExpEnd = innermost_chord_traces(
+        simulationName, shotnum, expTimeArr,
+        diodeArrayNum = diodeArrayNum,
+        axuvTMin = axuvTMin,
+        axuvTMax = axuvTMax,
+        detectorsToDrop = detectorsToDrop)
+
+    active = expTimeArr <= tExpEnd
+
+    tExpSteady = steady_state_time(expTimeArr[active], expSignal[active], tol=steadyStateTol)
+    tSimSteady = steady_state_time(simTimeArr, simSignal, tol=steadyStateTol)
+
+    if verbose:
+        print(f'Innermost chord ({innerImpactParam:.2f} mm) reaches steady state at '
+              f'{tExpSteady*1e3:.2f} ms in the experiment (active until {tExpEnd*1e3:.2f} ms) '
+              f'and {tSimSteady*1e3:.2f} ms in the simulation')
+
+    return {'innerImpactParam': innerImpactParam,
+            'expSignal': expSignal,
+            'simSignal': simSignal,
+            'tExpEnd': tExpEnd,
+            'tExpSteady': tExpSteady,
+            'tSimSteady': tSimSteady}
+
+def steady_state_average(comparisonArr, simTimeArr, expTimeArr, tExpSteady, tSimSteady, tExpEnd):
+    """
+    Average of the comparison over the region where both the simulation and experiment are in
+    steady state, i.e. simulation time >= tSimSteady and tExpSteady <= experimental time <= tExpEnd.
+
+    Non-finite values (e.g. overflow in the metric) are ignored.
+
+    Parameters
+    ----------
+    comparisonArr : np.array
+        Comparison between the simulation and experiment. [simulation time x experimental time]
+    simTimeArr, expTimeArr : np.array
+        Corresponding simulation and experimental times. [s]
+    tExpSteady, tSimSteady : float
+        Start of the experimental and simulated steady state. [s]
+    tExpEnd : float
+        Last time the experiment is active. [s]
+
+    Returns
+    -------
+    steadyMean : float
+        Average comparison in the steady state region. NaN if the region is empty.
+    """
+
+    simIn = simTimeArr >= tSimSteady
+    expIn = (expTimeArr >= tExpSteady) & (expTimeArr <= tExpEnd)
+
+    region = comparisonArr[np.ix_(simIn, expIn)]
+    region = region[np.isfinite(region)]
+
+    if region.size == 0:
+        return np.nan
+
+    return region.mean()
+
+def steady_state_time(time, signal, tol=0.05, tailFraction=0.25):
+    """
+    Time at which a signal flat-tops.
+
+    The flat-top level is the median of the signal over the last tailFraction of the time window.
+    The signal is in steady state from the first time after which it stays within tol of that
+    level for the rest of the window, so a noisy flat-top does not reset the clock as long as the
+    noise is smaller than tol.
+
+    Parameters
+    ----------
+    time : np.array
+        Time array. [s]
+    signal : np.array
+        Signal on that time array.
+    tol : float
+        Fractional deviation from the flat-top level still counted as steady state.
+        Default is 0.05.
+    tailFraction : float
+        Fraction of the window at its end used to estimate the flat-top level.
+        Default is 0.25.
+
+    Returns
+    -------
+    tSteady : float
+        Start of the steady state. [s]
+        This is time[-1] if the signal never settles.
+    """
+
+    tailStart = time[0] + (1 - tailFraction) * (time[-1] - time[0])
+    flatTop = np.median(signal[time >= tailStart])
+
+    outside = np.abs(signal - flatTop) > tol * np.abs(flatTop)
+
+    # Always within the band
+    if not outside.any():
+        return time[0]
+
+    lastOutside = np.nonzero(outside)[0][-1]
+
+    return time[min(lastOutside + 1, len(time) - 1)]
+
+def plot_innermost_chord_traces(expTimeArr, expSignal, tExpSteady, simTimeArr, simSignal, tSimSteady,
+                                innerImpactParam, simulationName, shotnum):
+    """
+    Plot the experimental and simulated innermost chord vs. time, with the start of the steady
+    state of each marked by a dashed line.
+
+    Parameters
+    ----------
+    expTimeArr, simTimeArr : np.array
+        Experimental and simulated times. [s]
+    expSignal, simSignal : np.array
+        Experimental and simulated line-integrated densities. [m^-2]
+    tExpSteady, tSimSteady : float
+        Start of the steady state of the experiment and simulation. [s]
+    innerImpactParam : float
+        Impact parameter of the chord. [mm]
+    simulationName : str
+        Name of the simulation, used for the title.
+    shotnum : int
+        Shot number, used for the title.
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+    """
+
+    fig = plt.figure(figsize=(10, 6), layout='constrained')
+    ax = fig.add_subplot(111)
+
+    simColor = 'tab:blue'
+    expColor = 'tab:orange'
+
+    # The dashed lines share the color of their trace, so only the traces go in the legend
+    ax.plot(simTimeArr*1e3, simSignal, color=simColor, linewidth=3,
+            label=f'Simulation (Steady State = {tSimSteady*1e3:.1f} ms)')
+    ax.plot(expTimeArr*1e3, expSignal, color=expColor, linewidth=3,
+            label=f'Experiment (Steady State = {tExpSteady*1e3:.1f} ms)')
+
+    ax.axvline(tSimSteady*1e3, color=simColor, linestyle='--', linewidth=2)
+    ax.axvline(tExpSteady*1e3, color=expColor, linestyle='--', linewidth=2)
+
+    ax.set_xlabel('Time [ms]')
+    ax.set_ylabel(r'$\int n_p \cdot dl$ [m$^{-2}$]')
+    ax.set_ylim(0, None)
+
+    ax.text(0.03, 0.95, f'Impact Parameter = {innerImpactParam/10:.2f} cm',
+            transform = ax.transAxes,
+            ha = 'left',
+            va = 'top',
+            bbox = dict(boxstyle='round', facecolor='w', edgecolor='0.6'))
+
+    ax.set_title(comparison_title(simulationName, shotnum))
+    ax.legend(loc='lower right')
+
+    return fig
+
+def annotate_steady_state_regions(ax, expTimeArr, simTimeArr, tExpSteady, tSimSteady, tExpEnd=None, steadyMean=None):
+    """
+    Mark the transient and steady state regions on a comparison contour plot.
+
+    The plot is split at the start of the steady state of the experiment (x) and of the
+    simulation (y) into four regions. The three where either one is still transient are dimmed
+    and outlined, leaving the steady state region, where the comparison is meaningful, as is.
+    Any time after the experiment ends is dimmed further and marked as such.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes of the contour plot from plot_comparison_contour().
+    expTimeArr, simTimeArr : np.array
+        Experimental and simulated times of the plot. [s]
+    tExpSteady, tSimSteady : float
+        Start of the steady state of the experiment and simulation. [s]
+    tExpEnd : float
+        Last time the experiment is active. [s]
+        Default is None, which is the end of expTimeArr.
+    steadyMean : float
+        Average comparison in the steady state region, added to its label.
+        Default is None, which leaves it off.
+
+    Returns
+    -------
+    None
+    """
+
+    from matplotlib.patches import Rectangle
+    import matplotlib.patheffects as pe
+
+    xMin, xMax = expTimeArr.min()*1e3, expTimeArr.max()*1e3
+    yMin, yMax = simTimeArr.min()*1e3, simTimeArr.max()*1e3
+    xSS, ySS = tExpSteady*1e3, tSimSteady*1e3
+    xEnd = xMax if tExpEnd is None else min(tExpEnd*1e3, xMax)
+
+    outlineColor = '#f0134d'
+
+    steadyLabel = 'Steady State\nRegion'
+    if steadyMean is not None and np.isfinite(steadyMean):
+        steadyLabel += f'\nMean = {steadyMean:.3g}'
+
+    # Time after the experiment ends, dimmed more heavily than the transient regions
+    if xEnd < xMax:
+        ax.add_patch(Rectangle((xEnd, yMin), xMax - xEnd, yMax - yMin,
+                               facecolor = 'k',
+                               alpha = 0.7,
+                               edgecolor = 'none',
+                               zorder = 2))
+        ax.text((xEnd + xMax) / 2, (yMin + yMax) / 2, 'Experiment\nEnded',
+                color = 'w',
+                fontsize = 14,
+                ha = 'center',
+                va = 'center',
+                rotation = 270 if (yMax - yMin) > (xMax - xEnd) else 0,
+                zorder = 4,
+                path_effects = [pe.withStroke(linewidth=2, foreground='k')])
+
+    # (x0, x1, y0, y1, label, highlighted)
+    regions = [(xMin, xSS,  yMin, ySS,  'Transient\nSim. & Exp.', True),
+               (xSS,  xEnd, yMin, ySS,  'Transient\nSimulation', True),
+               (xMin, xSS,  ySS,  yMax, 'Transient\nExperiment', True),
+               (xSS,  xEnd, ySS,  yMax, steadyLabel,             False)]
+
+    for x0, x1, y0, y1, label, highlighted in regions:
+
+        width = x1 - x0
+        height = y1 - y0
+
+        # A region is empty if the steady state starts at the edge of the window
+        if width <= 0 or height <= 0:
+            continue
+
+        if highlighted:
+
+            # Dim the transient region
+            ax.add_patch(Rectangle((x0, y0), width, height,
+                                   facecolor = 'k',
+                                   alpha = 0.45,
+                                   edgecolor = 'none',
+                                   zorder = 2))
+
+            # Outline it. Not clipped, so the outline is not cut in half along the axes edges.
+            ax.add_patch(Rectangle((x0, y0), width, height,
+                                   facecolor = 'none',
+                                   edgecolor = outlineColor,
+                                   linewidth = 3,
+                                   zorder = 3,
+                                   clip_on = False))
+
+        # Write the label along the long side of the region
+        ax.text((x0 + x1) / 2, (y0 + y1) / 2, label,
+                color = 'w',
+                fontsize = 14,
+                ha = 'center',
+                va = 'center',
+                rotation = 270 if height > width else 0,
+                zorder = 4,
+                path_effects = [pe.withStroke(linewidth=2, foreground='k')])
+
+    return
 
 def parse_simulation_name(simulationName):
     """
@@ -2166,8 +2962,219 @@ def plot_simulation_scan_panel(shotnum, metric=cm.normalized_mean_abs_error, sim
 
     return
 
+def metric_label(metricName):
+    """
+    LaTeX label of a comparison metric for plot titles.
+
+    Parameters
+    ----------
+    metricName : str
+        Name of the metric, from cm.metric_name().
+
+    Returns
+    -------
+    label : str
+        The LaTeX label if the metric has one, otherwise metricName unchanged.
+    """
+
+    labels = {'normalized_mean_abs_error': r'$\mathcal{M}_{\mathrm{NMAE}}$'}
+
+    return labels.get(metricName, metricName)
+
+def plot_steady_state_scan(shotnum, metric=cm.normalized_mean_abs_error, simNameList=None, diodeArrayNum=1, axuvTMin=None, axuvTMax=None,
+                           detectorsToDrop=None, steadyStateTol=0.05, saveplot=False):
+    """
+    Contour plot of the steady state comparison over the whole simulation scan.
+
+    For each simulation the comparison is averaged over the region where both the simulation and
+    the experiment are in steady state (see steady_state_window() and steady_state_average()),
+    which reduces it to a single number. That number is then plotted against the gas box (x) and
+    main vessel (y) neutral densities.
+
+    The comparison is loaded through compare_simulation_and_experiment(), so it is computed if it
+    is not already cached.
+
+    Parameters
+    ----------
+    shotnum : int
+        Shot number the simulations are compared against.
+    metric : function
+        Comparison metric from comparison_metrics.py.
+        Default is cm.normalized_mean_abs_error.
+    simNameList : list of str
+        Simulations to include.
+        Default is None, in which case every simulation in simulationScanDir is used.
+    diodeArrayNum, axuvTMin, axuvTMax, detectorsToDrop :
+        See compare_simulation_and_experiment().
+    steadyStateTol : float
+        Fractional deviation from the flat-top level of the innermost chord still counted as
+        steady state.
+        Default is 0.05.
+    saveplot : bool
+        Save the plot in /home/sanwalka/shinethru/plots/.
+        Default is False.
+
+    Returns
+    -------
+    mainVesselDensArr : np.array
+        Main vessel neutral densities of the scan (rows). [m^-3]
+    gasBoxDensArr : np.array
+        Gas box neutral densities of the scan (columns). [m^-3]
+    steadyMeanArr : np.array
+        Steady state average comparison [mainVesselDens x gasBoxDens]. NaN where there is no data.
+    """
+
+    import matplotlib.ticker as ticker
+    from matplotlib.colors import LogNorm
+
+    if detectorsToDrop is None:
+        detectorsToDrop = defaultDetectorsToDrop
+
+    if simNameList is None:
+        simNameList = find_simulation_names()
+
+    metricName = cm.metric_name(metric)
+
+    #### Steady state average of every simulation
+
+    # Keyed by (mainVesselDens, gasBoxDens)
+    steadyMeanDict = {}
+
+    for simulationName in simNameList:
+
+        mainVesselDens, gasBoxDens = parse_simulation_name(simulationName)
+
+        if mainVesselDens is None:
+            print(f'Could not parse the neutral densities from {simulationName}. Skipping it.')
+            continue
+
+        comparisonArr, simTimeArr, expTimeArr = compare_simulation_and_experiment(
+            simulationName, shotnum,
+            metric = metric,
+            diodeArrayNum = diodeArrayNum,
+            axuvTMin = axuvTMin,
+            axuvTMax = axuvTMax,
+            detectorsToDrop = detectorsToDrop)
+
+        ss = steady_state_window(simulationName, shotnum, expTimeArr, simTimeArr,
+                                 diodeArrayNum = diodeArrayNum,
+                                 axuvTMin = axuvTMin,
+                                 axuvTMax = axuvTMax,
+                                 detectorsToDrop = detectorsToDrop,
+                                 steadyStateTol = steadyStateTol)
+
+        # A simulation that never flat-tops (e.g. one that stopped early) has no steady state to
+        # compare, so it is left out rather than represented by its last time slice
+        if ss['tSimSteady'] >= simTimeArr[-1]:
+            print(f'{simulationName} (ran to {simTimeArr[-1]*1e3:.2f} ms) never reaches steady state. Leaving it out.')
+            steadyMeanDict[(mainVesselDens, gasBoxDens)] = np.nan
+            continue
+
+        steadyMeanDict[(mainVesselDens, gasBoxDens)] = steady_state_average(
+            comparisonArr, simTimeArr, expTimeArr, ss['tExpSteady'], ss['tSimSteady'], ss['tExpEnd'])
+
+    if len(steadyMeanDict) == 0:
+        print(f'No {metricName} comparison data found for shot {shotnum}.')
+        return None, None, None
+
+    # Unique densities, in increasing order
+    mainVesselDensArr = np.array(sorted(set(key[0] for key in steadyMeanDict)))
+    gasBoxDensArr = np.array(sorted(set(key[1] for key in steadyMeanDict)))
+
+    # [mainVesselDens x gasBoxDens]
+    steadyMeanArr = np.full((len(mainVesselDensArr), len(gasBoxDensArr)), np.nan)
+    for (mainVesselDens, gasBoxDens), value in steadyMeanDict.items():
+        steadyMeanArr[np.searchsorted(mainVesselDensArr, mainVesselDens),
+                      np.searchsorted(gasBoxDensArr, gasBoxDens)] = value
+
+    #### Make the plot
+
+    # Each simulation is drawn as an equal square, so the squares sit on the index of each
+    # density in the scan and the ticks are labelled with the densities themselves
+    X, Y = np.meshgrid(np.arange(len(gasBoxDensArr)), np.arange(len(mainVesselDensArr)))
+
+    plotArr = np.ma.masked_invalid(steadyMeanArr)
+    plotArr = np.ma.masked_less_equal(plotArr, 0)
+
+    # Square figure, as the axes have an equal aspect and a wide figure leaves the colorbar
+    # detached from them
+    fig = plt.figure(figsize=(8.5, 8), layout='constrained')
+    ax = fig.add_subplot(111)
+
+    # Simulations without a steady state are left as grey squares
+    ax.set_facecolor('0.85')
+
+    # The squares are centred on each simulation, so their edges sit half way between them
+    xEdges = np.arange(len(gasBoxDensArr) + 1) - 0.5
+    yEdges = np.arange(len(mainVesselDensArr) + 1) - 0.5
+
+    # The bottom of the colorbar is taken down to the decade below the data, so that the
+    # colorbar always has at least one labelled decade below the best match
+    vmin = 10**np.floor(np.log10(plotArr.min()))
+    vmax = plotArr.max()
+
+    pltObj = ax.pcolormesh(xEdges, yEdges, plotArr,
+                           norm = LogNorm(vmin=vmin, vmax=vmax),
+                           cmap = 'viridis',
+                           edgecolors = 'w',
+                           linewidth = 1)
+
+    ax.set_aspect('equal')
+
+    # Simulations without a steady state
+    if plotArr.mask.any():
+        ax.scatter(X[plotArr.mask], Y[plotArr.mask], marker='x', color='0.4', s=120, linewidths=2, zorder=3,
+                   label='No steady state')
+
+    # Best match. Lower is better for every metric apart from the scale factor, where 1 is.
+    if metricName.startswith('best_fit_scale_factor'):
+        bestIdx = np.unravel_index(np.ma.argmin(np.abs(np.log(plotArr))), plotArr.shape)
+    else:
+        bestIdx = np.unravel_index(np.ma.argmin(plotArr), plotArr.shape)
+
+    ax.scatter(X[bestIdx], Y[bestIdx], marker='*', color='r', edgecolor='k', s=500, zorder=4,
+               label = (f'Best: Main Vessel {density_label(mainVesselDensArr[bestIdx[0]], units=False)}, '
+                        f'Gas Box {density_label(gasBoxDensArr[bestIdx[1]], units=False)}'))
+
+    print(f'Best steady state match for shot {shotnum} ({metricName}): '
+          f'main vessel {mainVesselDensArr[bestIdx[0]]:.1e} m^-3, gas box {gasBoxDensArr[bestIdx[1]]:.1e} m^-3, '
+          f'value {steadyMeanArr[bestIdx]:.3g}')
+
+    # Rotated so the labels of neighbouring squares do not run into each other
+    ax.set_xticks(np.arange(len(gasBoxDensArr)), [density_label(d, units=False) for d in gasBoxDensArr],
+                  rotation=45, ha='right', rotation_mode='anchor')
+    ax.set_yticks(np.arange(len(mainVesselDensArr)), [density_label(d, units=False) for d in mainVesselDensArr])
+
+    ax.set_xlabel(r'Gas Box Density [$\mathrm{m^{-3}}$]')
+    ax.set_ylabel(r'Main Vessel Density [$\mathrm{m^{-3}}$]')
+    ax.set_title(f'{shotnum} Steady State vs. Simulations\nusing {metric_label(metricName)}')
+
+    # Below everything else, so it does not run into the x-axis label
+    fig.legend(loc='outside lower center', frameon=False)
+
+    # Same log colorbar as compare_simulation_and_experiment(). It is placed against the axes
+    # so that it is the same height as the grid of squares.
+    cbar = fig.colorbar(pltObj, cax=ax.inset_axes([1.04, 0, 0.05, 1]))
+    cbar.locator = ticker.LogLocator(base=10.0, numticks=10)
+    cbar.update_ticks()
+    cbar.set_label('Steady State Comparison', rotation=90)
+
+    if saveplot:
+
+        saveDir = '/home/sanwalka/shinethru/plots'
+        os.makedirs(saveDir, exist_ok=True)
+
+        savePath = saveDir + f'/{shotnum}_scan_steady_state_{metricName}_extension{drop_suffix(detectorsToDrop)}.png'
+        print(f'Saving the steady state scan plot to {savePath}')
+        fig.savefig(savePath, dpi=300, bbox_inches='tight')
+
+    plt.show()
+
+    return mainVesselDensArr, gasBoxDensArr, steadyMeanArr
+
 def compare_all_simulations(shotnum, metricList=None, makeIndividualPlots=True, makePanelPlot=True, redoAnalysis=False,
-                            diodeArrayNum=1, axuvTMin=None, axuvTMax=None, redoSynthetic=False, detectorsToDrop=None):
+                            diodeArrayNum=1, axuvTMin=None, axuvTMax=None, redoSynthetic=False, detectorsToDrop=None,
+                            makeSteadyStatePlot=True, steadyStateTol=0.05):
     """
     Compare a given shot against every simulation in the scan directory, using every comparison metric.
 
@@ -2208,6 +3215,14 @@ def compare_all_simulations(shotnum, metricList=None, makeIndividualPlots=True, 
         These are 0-indexed, i.e. detector 6 (no signal) is index 5.
         Default is None, which discards defaultDetectorsToDrop (the railed detector, index 15).
         The comparisons are saved separately for each set of discarded detectors.
+    makeSteadyStatePlot : bool
+        Also make the contour plot of the steady state average comparison over the scan for each
+        metric (see plot_steady_state_scan()).
+        Default is True.
+    steadyStateTol : float
+        Fractional deviation from the flat-top level of the innermost chord still counted as
+        steady state.
+        Default is 0.05.
 
     Returns
     -------
@@ -2241,13 +3256,25 @@ def compare_all_simulations(shotnum, metricList=None, makeIndividualPlots=True, 
                                                         # The synthetic data does not depend on
                                                         # the metric, so it is only redone once
                                                         redoSynthetic = redoSynthetic and metricIdx == 0,
-                                                        detectorsToDrop = detectorsToDrop)
+                                                        detectorsToDrop = detectorsToDrop,
+                                                        steadyStateTol = steadyStateTol)
 
         # Now that all the data is pre-computed, make the panel plot of the scan
         if makePanelPlot:
 
             plot_simulation_scan_panel(shotnum, metric=metric, tExpStart=2.3e-3, tExpStop=12.5e-3, simNameList=simNameList, saveplot=True,
                                        detectorsToDrop=detectorsToDrop)
+
+        # Steady state average of each simulation over the scan
+        if makeSteadyStatePlot:
+
+            plot_steady_state_scan(shotnum, metric=metric, simNameList=simNameList,
+                                   diodeArrayNum = diodeArrayNum,
+                                   axuvTMin = axuvTMin,
+                                   axuvTMax = axuvTMax,
+                                   detectorsToDrop = detectorsToDrop,
+                                   steadyStateTol = steadyStateTol,
+                                   saveplot = True)
 
     return
 
@@ -2262,8 +3289,9 @@ if __name__ == '__main__':
     # Shot number
     shotnum = 260426037
     shotnum = 260709060
-    shotnum = 261012050
+    # shotnum = 261012050
     detectorsToDrop = [9, 13, 15]  # Discard the detectors at -5.24 cm, 0.55 cm and -13.68 cm
+    # detectorsToDrop = []
 
     # Load the experimental data for a given shot
     # detDictList = load_experimental_data(shotnum, True)
@@ -2279,11 +3307,15 @@ if __name__ == '__main__':
 
     # Compare simulation to experiment. The AXUV window sets the experimental timebase of the
     # comparison, as the extension is only defined where AXUV measured a plasma radius.
-    # comparisonArr, simTimeArr, expTimeArr = compare_simulation_and_experiment(simulationName, shotnum, redoAnalysis=False, makeplot=True, saveplot=True,
-    #                                                                          axuvTMin=3e-3, axuvTMax=8e-3)
+    comparisonArr, simTimeArr, expTimeArr = compare_simulation_and_experiment(simulationName, shotnum, redoAnalysis=False, makeplot=True, saveplot=True,
+                                                                             axuvTMin=3e-3, axuvTMax=8e-3)
+
+    # Plot the midplane distribution function on the innermost flux surface, at the last simulation timestep
+    filenameCQL3D = generate_filename_list(simulationScanDir + simulationName + '/')[-1]
+    Y, X, rArr, f = load_cql3d_f(filenameCQL3D, makeplot=True)
 
     # Compare the experiment to all simulations
-    compare_all_simulations(shotnum, 
-                            metricList=[cm.normalized_mean_abs_error],
-                            makeIndividualPlots=False, makePanelPlot=True, axuvTMin=3e-3, axuvTMax=12e-3,
-                            detectorsToDrop=detectorsToDrop, redoSynthetic=False)
+    # compare_all_simulations(shotnum, 
+    #                         metricList=[cm.normalized_mean_abs_error],
+    #                         makeIndividualPlots=False, makePanelPlot=True, axuvTMin=3e-3, axuvTMax=12e-3,
+    #                         detectorsToDrop=detectorsToDrop, redoSynthetic=False)
