@@ -78,6 +78,7 @@ def load_data():
             print(f'Detector {i} data not found: {e}')
             timeArr.append(None)
             densityArr.append(None)
+            densityErrArr.append(None)
 
     tree.close()
 

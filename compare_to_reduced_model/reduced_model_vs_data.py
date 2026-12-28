@@ -46,7 +46,7 @@ simulationScanDir = '/home/sanwalka/integrated_data_analysis/reduced_mirror_mode
 detectorDictionaryPath = '/home/sanwalka/shinethru/lookup_tables/see_detector_dictionary.pkl'
 
 # Where the plots are saved
-plotDir = '/home/sanwalka/shinethru/plots'
+plotDir = '/home/sanwalka/shinethru/plots/reduced_model'
 
 # Detectors discarded from the analysis when no others are specified, as their index in detDictList
 defaultDetectorsToDrop = cvd.defaultDetectorsToDrop
@@ -73,6 +73,17 @@ def simulation_output_path(simulationName, simulation_directory=None):
     """
 
     return os.path.join(scan_directory(simulation_directory), simulationName, simulationName + '_fsolve_output.h5')
+
+def zeff_label(simulationName, simulation_directory=None):
+    """
+    Plot label for the Z_eff of a simulation as the shine-through forward model uses it by default (as carbon), e.g.
+    'Z$_{eff}$ = 1.5 (C)'.
+    """
+
+    with h5py.File(simulation_output_path(simulationName, simulation_directory), 'r') as f:
+        if 'Zeff' in f:
+            return r'Z$_{eff}$ profile of the simulation (C)'
+        return r'Z$_{eff}$ = ' + f"{float(f.attrs.get('Zeff', 1.0)):g} (C)"
 
 def find_simulation_names(simulation_directory=None):
     """
@@ -1352,6 +1363,148 @@ def plot_steady_state_scan(shotnum, metric=cm.normalized_mean_abs_error, simulat
 
     return mainVesselDensArr, gasBoxDensArr, steadyMeanArr
 
+#%% Comparison in shine-through fraction
+
+def fraction_comparison_data(simulationName, measuredData, metric=cm.normalized_mean_abs_error,
+                             simulation_directory=None, zeff=None, stopping='plasma', seeYield=None,
+                             steadyStateTol=0.05):
+    """
+    Compare a measured shine-through fraction at one time with the fraction predicted from a simulation at every
+    simulation time, with the forward model of reduced_model_shinethru_fraction.py (ADAS beam stopping, the full,
+    1/2 and 1/3 energy components, the offset and background corrections of the measurement).
+
+    The comparison is made on the attenuation A = -ln f, which is linear in the density like int n dl, so the
+    metrics of comparison_metrics.py mean the same as in comparison_data(). The steady state of the simulation is
+    found on the int n dl of its innermost chord, as in comparison_data(). The measurement is at a single time (the
+    multi-shot mean of reduced_model_shinethru_fraction.average_measured_at_time() is), so its steady state window
+    is that time.
+
+    Parameters
+    ----------
+    simulationName : str
+        Simulation to compare.
+    measuredData : dict
+        Measured fraction at one time, from measured_at_time() or average_measured_at_time() in
+        reduced_model_shinethru_fraction.py.
+    metric : function
+        Comparison metric from comparison_metrics.py. Default is cm.normalized_mean_abs_error. A metric with a
+        density floor needs it below the attenuation (~0.3-1.5), e.g. partial(cm.log_ratio_rms, densFloor=1e-6).
+    simulation_directory : str
+        Scan directory. Default is None, which is simulationScanDir.
+    zeff : see reduced_model_shinethru_fraction.zeff_function(). Default is None, the Z_eff of the simulation (as
+        carbon), so the impurities the simulation has are in the forward model too.
+    stopping : str
+        'plasma', 'analytic' or 'table' (reduced_model_shinethru_fraction.attenuation_coefficient()).
+        Default is 'plasma'.
+    seeYield : str
+        SEE yield model for the weights of the energy components. Default is None, which is
+        reduced_model_shinethru_fraction.defaultSeeYield.
+    steadyStateTol : float
+        Fractional deviation from the flat-top level of the innermost chord still counted as steady state.
+        Default is 0.05.
+
+    Returns
+    -------
+    data : dict
+        The keys of comparison_data() (with expTimeArr the single measured time, and tExpSteady = tExpEnd = it), plus
+        'predicted' : predicted fraction [simulation time x detector]
+        'measured'  : measured fraction [detector]
+        'impactParams' : impact parameters of the detectors [m]
+    """
+
+    # Imported here, as reduced_model_shinethru_fraction imports this module
+    import reduced_model_shinethru_fraction as rsf
+
+    md = measuredData
+    gasType = md['gasType'] if md['gasType'] in rsf.lookupTableFiles else 'Hydrogen'
+    beamMass = rsf.beamMasses.get(md['gasType'], 1.0)
+    beamVoltage = md['beamVoltage']
+
+    if seeYield is None:
+        seeYield = rsf.defaultSeeYield
+
+    components = None if stopping == 'table' else rsf.beam_component_weights(beamVoltage, gasType, seeYield=seeYield)
+    tableCrossSection = rsf.lookup_table_cross_section(beamVoltage, gasType) if stopping == 'table' else None
+
+    sim = rsf.load_plasma_profiles(simulationName, simulation_directory)
+
+    geometry = load_detector_dictionary()
+    detWithData = [geometry[i] for i in md['detectors']]
+
+    predicted = np.zeros((len(sim['t']), len(detWithData)))
+    lineDensity = np.zeros((len(sim['t']), len(detWithData)))
+    for k in range(len(sim['t'])):
+        predicted[k], lineDensity[k] = rsf.predicted_fraction(sim, k, detWithData, beamVoltage, beamMass, zeff=zeff,
+                                                              stopping=stopping, tableCrossSection=tableCrossSection,
+                                                              components=components)
+
+    impactParams = np.asarray(md['impactParams'])
+
+    # Attenuation, [detector x simTime x expTime]
+    expA = -np.log(md['measured'])
+    expASigma = md['sigmaThick'] / md['measured']
+    simA = -np.log(predicted).T
+
+    simTimeArr = sim['t']
+    expTimeArr = np.array([md['tExp']])
+
+    comparisonArr = metric(expDataArr = expA[:, np.newaxis, np.newaxis],
+                           expDataSigmaArr = expASigma[:, np.newaxis, np.newaxis],
+                           simDataArr = simA[:, :, np.newaxis],
+                           impactParams = impactParams,
+                           expTime = expTimeArr[np.newaxis, :],
+                           simTime = simTimeArr[:, np.newaxis])
+
+    # Steady state of the simulation from the int n dl of its innermost chord, as in comparison_data()
+    innerIdx = np.argmin(np.abs(impactParams))
+    tSimSteady = cvd.steady_state_time(simTimeArr, lineDensity[:, innerIdx], tol=steadyStateTol)
+
+    steadyMean = cvd.steady_state_average(comparisonArr, simTimeArr, expTimeArr, md['tExp'], tSimSteady, md['tExp'])
+
+    return {'comparisonArr': comparisonArr,
+            'simTimeArr': simTimeArr,
+            'expTimeArr': expTimeArr,
+            'innerImpactParam': impactParams[innerIdx] * 1e3,
+            'expInner': expA[innerIdx] * np.ones(1),
+            'simInner': simA[innerIdx],
+            'tExpEnd': md['tExp'],
+            'tExpSteady': md['tExp'],
+            'tSimSteady': tSimSteady,
+            'steadyMean': steadyMean,
+            'predicted': predicted,
+            'measured': md['measured'],
+            'impactParams': impactParams}
+
+def fraction_scan_comparisons(measuredData, metric=cm.normalized_mean_abs_error, simulation_directory=None,
+                              simNameList=None, zeff=None, stopping='plasma', seeYield=None, steadyStateTol=0.05):
+    """
+    Run fraction_comparison_data() for every simulation in a scan. The output can be given to
+    plot_steady_state_scan() and best_steady_state_simulation() as comparisonDict.
+
+    Parameters
+    ----------
+    measuredData : dict
+        Measured fraction at one time (see fraction_comparison_data()).
+    simNameList : list of str
+        Simulations to compare. Default is None, which is every finished simulation in the scan directory.
+    metric, simulation_directory, zeff, stopping, seeYield, steadyStateTol :
+        See fraction_comparison_data().
+
+    Returns
+    -------
+    comparisonDict : dict
+        Output of fraction_comparison_data() keyed by simulation name.
+    """
+
+    if simNameList is None:
+        simNameList = find_simulation_names(simulation_directory)
+
+    return {simulationName: fraction_comparison_data(simulationName, measuredData, metric=metric,
+                                                     simulation_directory=simulation_directory, zeff=zeff,
+                                                     stopping=stopping, seeYield=seeYield,
+                                                     steadyStateTol=steadyStateTol)
+            for simulationName in simNameList}
+
 def compare_all_simulations(shotnum, simulation_directory, metricList=None, makeIndividualPlots=True,
                             makePanelPlot=True, makeSteadyStatePlot=True, expTMin=None, expTMax=None,
                             detectorsToDrop=None, steadyStateTol=0.05):
@@ -1525,3 +1678,28 @@ if __name__ == '__main__':
     rmrp.plot_radial_and_synthetic(bestSimName, shotnum, [tSimBest], [tExpBest],
                                    saveplot=True, detectorsToDrop=detectorsToDrop,
                                    simulation_directory=simulation_directory)
+
+    #### 4. The same scan in shine-through fraction (ADAS stopping, three energy components, corrected signals,
+    #### Z_eff = 1), against the mean of the 27 plasma shots of 2026-07-09 at 6.45 ms
+
+    import reduced_model_shinethru_fraction as rsf
+
+    # That script sets a larger font size for the whole session
+    plt.rcParams.update({'font.size': 18})
+
+    shotList = (list(range(260709060, 260709069)) + list(range(260709070, 260709079))
+                + list(range(260709080, 260709089)))
+    measuredMean = rsf.average_measured_at_time(shotList, 6.45e-3, detectorsToDrop=detectorsToDrop,
+                                                checkDetectors=(16, 17, 18, 19, 20))
+
+    fractionDict = fraction_scan_comparisons(measuredMean, metric=metric, simulation_directory=simulation_directory)
+
+    # Labelled as the mean of the 27 shots, in shine-through fraction
+    plot_steady_state_scan('mean27_f', metric=metric,
+                           simulation_directory=simulation_directory, detectorsToDrop=detectorsToDrop,
+                           saveplot=True, comparisonDict=fractionDict)
+
+    bestFractionSim = best_steady_state_simulation(fractionDict, metricName)
+    tSimBestFraction, _ = best_steady_state_times(fractionDict[bestFractionSim], metricName)
+    print(f'Best steady state match in shine-through fraction: {bestFractionSim} at {tSimBestFraction*1e3:.2f} ms '
+          f'({metricName} = {fractionDict[bestFractionSim]["steadyMean"]:.3g})')
