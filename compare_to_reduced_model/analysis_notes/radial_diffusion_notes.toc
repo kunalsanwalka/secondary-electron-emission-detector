@@ -1,0 +1,46 @@
+\contentsline {section}{\numberline {1}Summary}{2}{section.1}%
+\contentsline {section}{\numberline {2}The SEE data and the starting discrepancy}{3}{section.2}%
+\contentsline {paragraph}{The data.}{3}{section*.3}%
+\contentsline {paragraph}{The comparison.}{3}{section*.4}%
+\contentsline {paragraph}{The discrepancy.}{3}{section*.5}%
+\contentsline {section}{\numberline {3}How the model is run and compared}{4}{section.3}%
+\contentsline {paragraph}{Runs.}{4}{section*.7}%
+\contentsline {paragraph}{Score.}{4}{section*.8}%
+\contentsline {paragraph}{The limiter.}{4}{section*.9}%
+\contentsline {paragraph}{Thomson and ELA points in the scan figures.}{5}{section*.10}%
+\contentsline {section}{\numberline {4}Changes to the model}{5}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Neutral densities}{5}{subsection.4.1}%
+\contentsline {paragraph}{Main vessel.}{5}{section*.11}%
+\contentsline {paragraph}{Gas box.}{5}{section*.15}%
+\contentsline {subsection}{\numberline {4.2}An edge $D_{ie}$ profile}{9}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Bohm, gyro-Bohm and critical-gradient transport}{12}{subsection.4.3}%
+\contentsline {paragraph}{Bohm.}{12}{section*.22}%
+\contentsline {paragraph}{Gyro-Bohm.}{12}{section*.23}%
+\contentsline {paragraph}{Critical gradient.}{12}{section*.24}%
+\contentsline {subsection}{\numberline {4.4}Interchange-driven transport}{17}{subsection.4.4}%
+\contentsline {paragraph}{The drive.}{17}{section*.30}%
+\contentsline {paragraph}{The model.}{17}{section*.32}%
+\contentsline {paragraph}{First version: local $G$, on every flux tube.}{18}{section*.33}%
+\contentsline {paragraph}{Second version: averaged $G$, core only.}{18}{section*.34}%
+\contentsline {paragraph}{Results of the second version.}{18}{section*.35}%
+\contentsline {subsection}{\numberline {4.5}Bohm transport in the core only}{22}{subsection.4.5}%
+\contentsline {subsection}{\numberline {4.6}Fueling instead of transport: the energy of the wall neutrals}{23}{subsection.4.6}%
+\contentsline {subsection}{\numberline {4.7}The best run of each kind}{25}{subsection.4.7}%
+\contentsline {section}{\numberline {5}Independent checks}{26}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Thomson scattering}{26}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}End loss analyzers}{28}{subsection.5.2}%
+\contentsline {paragraph}{What is measured.}{28}{section*.47}%
+\contentsline {paragraph}{Potential and temperature.}{28}{section*.49}%
+\contentsline {paragraph}{The flux is too low, probably because of the analyzer grids.}{29}{section*.50}%
+\contentsline {subsection}{\numberline {5.3}Limiter calorimeters}{30}{subsection.5.3}%
+\contentsline {paragraph}{The comparison.}{30}{section*.52}%
+\contentsline {paragraph}{Same SOL, different core.}{30}{section*.53}%
+\contentsline {paragraph}{Only the shape is used.}{33}{section*.57}%
+\contentsline {subsection}{\numberline {5.4}Not used: the D$_\alpha $ measurements}{33}{subsection.5.4}%
+\contentsline {section}{\numberline {6}The limiter at its real position}{33}{section.6}%
+\contentsline {paragraph}{Why.}{34}{section*.61}%
+\contentsline {paragraph}{What it means.}{36}{section*.63}%
+\contentsline {section}{\numberline {7}Conclusions and open items}{36}{section.7}%
+\contentsline {paragraph}{Open items in the model.}{37}{section*.64}%
+\contentsline {paragraph}{Measurements that would help.}{37}{section*.65}%
+\contentsline {section}{\numberline {8}Code and files}{38}{section.8}%

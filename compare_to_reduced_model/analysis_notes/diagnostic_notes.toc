@@ -1,0 +1,41 @@
+\contentsline {section}{\numberline {1}Summary}{2}{section.1}%
+\contentsline {section}{\numberline {2}SEE array}{2}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Shine-through fraction and detectors}{3}{subsection.2.1}%
+\contentsline {paragraph}{The outer chords are the in-vessel detectors.}{3}{section*.2}%
+\contentsline {subsection}{\numberline {2.2}Plasma background and the corrections}{3}{subsection.2.2}%
+\contentsline {paragraph}{Seven shots.}{4}{section*.3}%
+\contentsline {subsection}{\numberline {2.3}Mean of 27 shots}{5}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Beam shape: rejected at this time}{6}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Forward model of the shine-through fraction}{6}{subsection.2.5}%
+\contentsline {subsubsection}{\numberline {2.5.1}Beam stopping and energy components}{7}{subsubsection.2.5.1}%
+\contentsline {paragraph}{Stopping.}{7}{section*.4}%
+\contentsline {paragraph}{Energy components.}{7}{section*.5}%
+\contentsline {paragraph}{Effect, and the lookup table.}{8}{section*.6}%
+\contentsline {subsubsection}{\numberline {2.5.2}Impurities and $Z_\mathrm {eff}$}{9}{subsubsection.2.5.2}%
+\contentsline {section}{\numberline {3}H$_\alpha $ AXUV array}{10}{section.3}%
+\contentsline {subsection}{\numberline {3.1}The bench calibration}{10}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Collimated laser light and plasma light}{11}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Where the $\cos ^3\theta $ comes from}{12}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}The H$_\alpha $ filter and the angle of incidence}{13}{subsection.3.4}%
+\contentsline {paragraph}{The filter.}{13}{section*.7}%
+\contentsline {paragraph}{Why the passband moves with angle.}{14}{section*.8}%
+\contentsline {paragraph}{What $n_\mathrm {eff}$ is.}{14}{section*.9}%
+\contentsline {paragraph}{How $n_\mathrm {eff}$ is calculated.}{14}{section*.10}%
+\contentsline {paragraph}{The centre wavelength against the angle.}{15}{section*.11}%
+\contentsline {paragraph}{The angle of incidence of each chord.}{16}{section*.12}%
+\contentsline {paragraph}{The f-number is not the chord angle.}{16}{section*.13}%
+\contentsline {paragraph}{D$_\alpha $ through the filter.}{17}{section*.14}%
+\contentsline {paragraph}{What the outer chords see.}{17}{section*.15}%
+\contentsline {paragraph}{Consequence.}{17}{section*.16}%
+\contentsline {section}{\numberline {4}Midplane D$_\alpha $ fibers}{18}{section.4}%
+\contentsline {subsection}{\numberline {4.1}The diagnostic}{18}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Processing and measured profile}{19}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Three channels to be checked}{19}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Synthetic signal}{20}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Limiter calorimeters}{20}{section.5}%
+\contentsline {subsection}{\numberline {5.1}The sensors and their positions at the midplane}{21}{subsection.5.1}%
+\contentsline {paragraph}{Faces.}{21}{section*.17}%
+\contentsline {subsection}{\numberline {5.2}Heat per midplane area}{21}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Where the heat comes from}{22}{subsection.5.3}%
+\contentsline {section}{\numberline {6}Open items}{22}{section.6}%
+\contentsline {section}{\numberline {7}Code and files}{22}{section.7}%

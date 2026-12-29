@@ -1,0 +1,1222 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage[tableposition=top]{caption}
+\usepackage[section]{placeins}
+\usepackage{xr-hyper}
+\usepackage{hyperref}
+
+% the other half of the notes: compile both, twice, for the numbers of its sections, tables and figures
+\externaldocument[D-]{diagnostic_notes}
+\newcommand{\diag}[2][Sec.]{diagnostic notes, #1~\ref{D-#2}}
+
+\graphicspath{{../../plots/}{../../plots/reduced_model/}}
+
+% Code names can break after underscores and slashes
+\newcommand{\code}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}
+\emergencystretch=2em
+
+% Floats may fill most of a page, and stay within their subsection
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.7}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{3}
+\setcounter{totalnumber}{6}
+\let\oldsubsection\subsection
+\renewcommand{\subsection}{\FloatBarrier\oldsubsection}
+\newcommand{\ndl}{\int n\,\mathrm{d}l}
+\newcommand{\Sp}{S_\mathrm{p}}
+\newcommand{\Sr}{S_\mathrm{r}}
+\newcommand{\Ip}{I_\mathrm{p}}
+\newcommand{\Ir}{I_\mathrm{r}}
+\newcommand{\Ar}{A_\mathrm{model}/A_\mathrm{meas}}
+
+
+\title{Radial diffusion in WHAM:\\the reduced mirror model against the SEE array,\\Thomson scattering, end loss analyzers and limiter calorimeters}
+\author{}
+\date{December 15--28, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\section{Summary}
+\label{sec:summary}
+
+The reduced mirror model, compared with the NBI shine-through measured by the SEE array, had too much attenuation on
+the outer chords relative to the inner ones (Sec.~\ref{sec:data}). The cause is a peak in the model's density at the edge,
+where the neutrals from the wall are ionized. These notes record the attempts to remove it, by radial transport or by
+fueling (Sec.~\ref{sec:models}), and test the results against Thomson scattering, the end loss analyzers (ELA) and the limiter
+calorimeters (Sec.~\ref{sec:checks}). Table~\ref{tab:summary} lists everything tried. How the data are processed, and
+how each signal is calculated from a simulated plasma, is in the companion \emph{diagnostic notes}
+(\code{diagnostic\_notes.pdf}).
+
+\begin{itemize}
+\item \textbf{With the limiter at \SI{0.67}{m}, six changes fit the SEE data equally well}: five transport models, all of Bohm level, and
+one change of fueling (Table~\ref{tab:fits}). Thomson agrees with the density of all six to 8\%, and the ELA with their
+potential drop to 12\%. None of these data tell them apart, and in particular they do not separate Bohm from interchange
+transport.
+\item \textbf{The limiter is at \SI{0.775}{m}, and there none of the runs fits} (Sec.~\ref{sec:limpos}). The scrape-off layer (SOL)
+fills with plasma, the excess on the outer chords returns, and the heat on the limiter is flat or rises outward, where the
+calorimeters see it fall by a factor of 5.
+\item \textbf{So the SOL has to be solved first.} At \SI{0.67}{m} the calorimeters asked for a drop of $D$ from
+10--\SI{100}{m^2/s} inside the limiter surface $a_0$ to $\sim$\SI{0.4}{m^2/s} outside it (Sec.~\ref{sec:limiter}). That result
+does not survive the move: at the real position the model's SOL sustains itself by ionization, and is dense even with almost no
+transport into it. The measured heat needs a nearly empty SOL, so the model must have too much ionization there or
+too slow a loss along the field.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\footnotesize
+\caption{What was tried. All with the limiter at \SI{0.67}{m} except the last row. Numbers of the best runs: Table~\ref{tab:fits}.}
+\label{tab:summary}
+\begin{tabular}{p{3.9cm}p{10.7cm}l}
+\toprule
+Idea & Outcome & Sec. \\
+\midrule
+\multicolumn{3}{l}{\emph{Fueling}} \\
+Main vessel neutral density & Sets the level; \SI{2e18}{m^{-3}} fixes the inner chords, the outer ones stay 30\% too high. & \ref{sec:newbest} \\
+Gas box neutral density & No effect below $\sim$\SI{e20}{m^{-3}}. & \ref{sec:newbest} \\
+Energy of the wall neutrals & Fits at \SI{20}{eV} and \SI{1e18}{m^{-3}}, without extra transport. & \ref{sec:kn1dc} \\
+\midrule
+\multicolumn{3}{l}{\emph{Radial transport}} \\
+Edge $D_{ie}$ profile & Fits, with a shape made by hand. & \ref{sec:edged} \\
+Bohm & Fits at 4 times the Bohm coefficient. & \ref{sec:anom} \\
+Gyro-Bohm & Fits at 600 times the gyro-Bohm coefficient, which is Bohm level. & \ref{sec:anom} \\
+Critical gradient & Fits; the transport appears only at the edge peak. & \ref{sec:anom} \\
+Interchange, everywhere & Fits SEE, but with a density spike on axis and a dense SOL; Thomson shape worse. & \ref{sec:interchange} \\
+Interchange, core only & Fits at a low threshold ($G_c = 0.25$). & \ref{sec:interchange} \\
+Bohm, core only & Fits slightly worse: part of the edge peak returns. & \ref{sec:bohmcore} \\
+\midrule
+\multicolumn{3}{l}{\emph{Checks}} \\
+Thomson scattering & Confirms the density level to 8\%; does not resolve the shape or test $T_e$. & \ref{sec:thomson} \\
+End loss analyzers & Confirm the potential drop and $T_e$; exclude $G_c = 0.5$. The ion flux is half the model's, probably grid transmission. & \ref{sec:ela} \\
+Limiter calorimeters & Need $D \approx \SI{0.4}{m^2/s}$ in the SOL, whatever the core. & \ref{sec:limiter} \\
+D$_\alpha$ (fibers, AXUV) & Not used: not calibrated, or does not see D$_\alpha$. & \ref{sec:nodalpha} \\
+\midrule
+Limiter at \SI{0.775}{m} & No run fits the limiter heat or the outer chords. & \ref{sec:limpos} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=======================================================================================================================
+\section{The SEE data and the starting discrepancy}
+\label{sec:data}
+
+\paragraph{The data.} The SEE array measures the fraction $f$ of the neutral beam that crosses the plasma, on chords at
+different heights $b$ from the midplane. The model is compared with the mean of the 27 plasma shots of 2026-07-09 at
+\SI{6.45}{ms} (260709060--068, 070--078 and 080--088; \diag{sec:mean27}), corrected for the pre-shot offset and the plasma
+background and with the bad channels removed. The \emph{inner} chords ($|b| \le \SI{70}{mm}$) are detectors on the beam
+dump; the \emph{outer} chords ($|b|$ = 10.7 and \SI{12.2}{cm}) are detectors inside the vessel.
+
+\paragraph{The comparison.} The forward model (\diag{sec:forward}) follows the beam through the simulated plasma with ADAS
+stopping, the three energy components of the beam and the run's $Z_\mathrm{eff}$ as carbon. The results are quoted as
+$\Ar$, the attenuation $A = -\ln f$ of the model over the measured one, averaged over the inner or the outer chords. $A$
+is linear in the density, so 1 / 1 (inner / outer) is a match, and equal numbers above 1 mean too much density everywhere. The ratio of the two, the
+\emph{outer/inner excess}, measures the shape: above 1 there is too much density at the edge.
+
+\paragraph{The discrepancy.} The reference run has $\Ar$ = 1.48 / 1.92, an outer/inner excess of 1.30
+(Fig.~\ref{fig:mean27}): too much density, and more so at the edge, where its profile has a peak. Corrections to the data,
+the beam shape, the atomic data and impurities do not explain the difference between inner and outer chords
+(\diag[Table]{tab:seechecks}). It is in the density profile of the model.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{260709060-260709088_mean27_radial_transport_scan_drr_none_Drr_ie_coeff_100_shinethru_fraction_sim0.60ms_exp6.45ms_drop9-13-15.png}
+\caption{Measured (black: corrected; grey: uncorrected; thick bars: standard error of the 27-shot mean, thin:
+shot-to-shot standard deviation) and predicted shine-through fraction (top left), with the density (bottom left), $T_e$
+(top right) and $Z_\mathrm{eff}$ (bottom right) of the reference run, for the forward-model options of the
+\diag[Table]{tab:adasresult}. Dashed: the limiter flux surface $a_0$.}
+\label{fig:mean27}
+\end{figure}
+
+%=======================================================================================================================
+\section{How the model is run and compared}
+\label{sec:model}
+
+\paragraph{Runs.} Each scan has its own directory in \code{integrated\_data\_analysis/reduced\_mirror\_model/}
+(Table~\ref{tab:scans}). The \emph{reference} run has a main vessel neutral density of \SI{5e18}{m^{-3}}, a gas box neutral density
+of \SI{1e16}{m^{-3}} and the classical $D_{ie}$ multiplied by 100. Neutral densities below are those of the main
+vessel, at the wall (\code{nH\_at\_wall}), unless the gas box is named.
+
+\paragraph{Score.} Runs are ranked by the normalized mean absolute error (NMAE) of $A$ over the chords, averaged over
+the steady state of each run (found on the $\ndl$ of its innermost chord). Single runs are shown at \SI{0.6}{ms}, which is
+in steady state for the transport models that act on every flux tube. Runs with transport in the core only settle more slowly and are shown
+at \SI{2.4}{ms}.
+
+\paragraph{The limiter.} The flux tubes outside the limiter surface ($a_0 \approx \SI{16}{cm}$ at the midplane) are the SOL. In the model they
+end on the limiter at $Z_\mathrm{lim}$. \textbf{Every run in Secs.~\ref{sec:models} and \ref{sec:checks} has $Z_\mathrm{lim} = \SI{0.67}{m}$.} The
+MDSplus tree puts the real limiter at \SI{0.775}{m} (\code{SHOT\_PARAMS:LIMITER\_Z}). Section~\ref{sec:limpos}
+repeats the best runs there, and the result changes. The scans still show what each kind of transport does to the
+core profile, but their best-fit densities and coefficients do not carry over.
+
+\paragraph{Thomson and ELA points in the scan figures.}
+Figures~\ref{fig:edgemv}--\ref{fig:critgrad} and \ref{fig:iclocal}--\ref{fig:kn1dc} also show the midplane density and $T_e$
+of Thomson scattering (black circles; Sec.~\ref{sec:thomson}) and of the ELA (red squares; Sec.~\ref{sec:ela}), both at $R = |x|$.
+Most of each ELA error bar is common to all six points, so their profile shape is better known than the bars suggest. The
+ELA density is probably too low, by the same factor at every point (uncorrected grid transmission). The $T_e$ axis
+is cut at \SI{80}{eV}; only error bars reach above it.
+
+%=======================================================================================================================
+\section{Changes to the model}
+\label{sec:models}
+
+\subsection{Neutral densities}
+\label{sec:newbest}
+\label{sec:gasbox}
+
+\paragraph{Main vessel.} In the 2D scan of the main vessel and gas box neutral densities (\code{coarse\_dens\_scan}, 140
+finished runs, compared with $Z_\mathrm{eff} = 1$), every metric chooses \SI{2e18}{m^{-3}} in the main vessel (Fig.~\ref{fig:fracscan}). The best
+run, \code{mainVessel\_2e18\_gasBox\_1e15} at \SI{0.8}{ms}, matches the inner chords to 6\% in attenuation, but keeps
+30\% too much on the outer ones (Table~\ref{tab:newbest}, Fig.~\ref{fig:newbest}): its edge density peak is 2.7 times its
+core density. No run of the scan has the right shape at the right level. The run with the smallest shape mismatch,
+\code{mainVessel\_1e18\_gasBox\_1e21}, is a transient: at \SI{0.16}{ms} it is centrally peaked and under-attenuates the outer
+chords, and its steady state has 3 times the measured attenuation. The measured profile lies between the centrally peaked
+start of the runs and their hollow steady state.
+
+\begin{table}[htbp]
+\centering
+\caption{Shine-through fraction of \code{coarse\_dens\_scan/mainVessel\_2e18\_gasBox\_1e15} at \SI{0.8}{ms} against the
+27-shot mean (ADAS, three components).}
+\label{tab:newbest}
+\begin{tabular}{lrrrrr}
+\toprule
+& $|b| = \SI{12.2}{cm}$ & \SI{10.7}{cm} & Inner & \multicolumn{2}{c}{$\Ar$} \\
+\cmidrule(lr){5-6}
+& & & & inner & outer \\
+\midrule
+Measured (corrected) & 0.577 & 0.538 & 0.428 & & \\
+$Z_\mathrm{eff} = 1$ & 0.467 & 0.469 & 0.450 & 0.94 & 1.30 \\
+$Z_\mathrm{eff} = 1.5$ (C) & 0.485 & 0.487 & 0.468 & 0.90 & 1.24 \\
+$Z_\mathrm{eff} = 1 \to 3.9$ at the edge (C) & 0.544 & 0.534 & 0.494 & 0.83 & 1.06 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\textwidth]{mean27_f_coarse_dens_scan_scan_steady_state_normalized_mean_abs_error_drop9-13-15.png}
+\caption{Steady-state NMAE of $-\ln f$ over the neutral density scan ($Z_\mathrm{eff} = 1$). Grey crosses: runs without a
+steady state.}
+\label{fig:fracscan}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{260709060-260709088_mean27_coarse_dens_scan_mainVessel_2e18_gasBox_1e15_shinethru_fraction_sim0.80ms_exp6.45ms_drop9-13-15.png}
+\caption{As Fig.~\ref{fig:mean27}, for \code{mainVessel\_2e18\_gasBox\_1e15} at \SI{0.8}{ms}; the edge $Z_\mathrm{eff}$ case
+has $Z_\mathrm{eff} = 1.5$ in the core.}
+\label{fig:newbest}
+\end{figure}
+
+\paragraph{Gas box.} The gas box neutral density makes no difference from \SI{e15}{} to \SI{e19}{m^{-3}} (density and
+potential the same to $<$2\%), whereas in the experiment small changes of the gas puff, which is made at the gas boxes,
+change the plasma a lot. The gas box source grows linearly with the gas box density, but the ionization of the main vessel
+neutrals, \SI{9e21}{s^{-1}} at \SI{2e18}{m^{-3}}, swamps it up to $\sim$\SI{e20}{m^{-3}}
+(Figs.~\ref{fig:gasbox2d}, \ref{fig:gasboxprof}). The two neutral densities are independent inputs of the model; in the
+experiment the puff probably feeds both. The model's fueling is therefore set almost entirely by the main vessel density,
+which is not measured.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{coarse_dens_scan_mainVessel_2e18_gas_box_scan_2d_t4.00ms.png}
+\caption{Ion density (left) and potential relative to the wall (right) in $(r, z)$ for gas box neutral densities of
+\SIrange{e15}{e21}{m^{-3}} (rows), main vessel \SI{2e18}{m^{-3}}, at \SI{4}{ms}. Dashed: the gas box.}
+\label{fig:gasbox2d}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{coarse_dens_scan_mainVessel_2e18_gas_box_scan_profiles_t4.00ms.png}
+\caption{Ion density and potential of the runs of Fig.~\ref{fig:gasbox2d} at the midplane (top) and along the innermost
+flux surface (bottom). The runs from \SIrange{e15}{e18}{m^{-3}} lie on top of each other.}
+\label{fig:gasboxprof}
+\end{figure}
+
+\subsection{An edge \texorpdfstring{$D_{ie}$}{D\_ie} profile}
+\label{sec:edged}
+
+A uniform $D_{ie}$ multiplier cannot carry the particles ionized at the edge inward fast enough to flatten the peak. To see
+what edge transport would need to do, the multiplier was made 100 inside $r = \SI{0.10}{m}$ and rising linearly to an edge
+value at $a_0$, which also holds in the SOL.
+\begin{itemize}
+\item \textbf{Edge transport fixes the shape} (Fig.~\ref{fig:drrprofile}; edge values 100--5000 at the reference neutral density).
+Above $\sim$1000 the edge peak is gone and the profile is flat at $\sim$\SI{2e19}{m^{-3}}. The outer/inner excess falls
+from 1.30 to 1.07, but the level is still 1.3--1.4 times the measured attenuation.
+\item \textbf{The neutral density sets the level} (Table~\ref{tab:edgemv}, Fig.~\ref{fig:edgemv}; edge values 1000, 2000, 5000 at 1, 2 and
+\SI{3e18}{m^{-3}}). At \SI{3e18}{m^{-3}} all three match every chord to within 6\%. The best, edge 1000, has $\Ar$ =
+0.98 / 1.04 (NMAE 0.045). For the edge value 2000, $D_{ie}$ is $\sim$\SI{2}{m^2/s} in the core, $\sim$\SI{40}{m^2/s} at $a_0$
+and $\sim$\SI{100}{m^2/s} in the SOL.
+\item \textbf{The match does not depend on the impurity content} if that is uniform ($Z_\mathrm{eff}$ = 1 or 1.5; Table~\ref{tab:edgemvzeff}, the same at 0.6 and
+\SI{2.4}{ms}). Carbon concentrated at the edge under-attenuates every chord.
+\end{itemize}
+This is a fit: two tuned inputs and one chosen by hand (where the rise starts), against about eight independent chord
+values. It shows that the model \emph{can} reproduce the SEE data, not that edge transport is the reason. There are
+physical arguments for more transport at the edge (turbulence driven by the hollow peak; velocity shear, the biased limiter
+and the open field lines are all there), but no fluctuation data here.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{260709060-260709088_mean27_drr_ie_profile_scan_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Edge $D_{ie}$ profile scan at \SI{0.6}{ms}: shine-through fraction against the 27-shot mean (top), midplane ion
+density (middle) and the density-weighted mean $D_{ie}$ actually used (bottom), coloured by the multiplier at $a_0$.}
+\label{fig:drrprofile}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Edge $D_{ie}$ $\times$ main vessel neutral density at \SI{0.6}{ms} ($Z_\mathrm{eff} = 1.5$ as carbon). NMAE:
+steady state, of $A$.}
+\label{tab:edgemv}
+\begin{tabular}{lrrrrrr}
+\toprule
+Run & $|b| = \SI{12.2}{cm}$ & \SI{10.7}{cm} & Inner & \multicolumn{2}{c}{$\Ar$} & NMAE \\
+\cmidrule(lr){5-6}
+& & & & inner & outer & \\
+\midrule
+Measured (corrected) & 0.581 & 0.538 & 0.428 & & & \\
+edge 1000, \SI{1e18}{m^{-3}} & 0.739 & 0.713 & 0.645 & 0.52 & 0.55 & 0.745 \\
+edge 1000, \SI{2e18}{m^{-3}} & 0.637 & 0.609 & 0.523 & 0.77 & 0.81 & 0.289 \\
+edge 1000, \SI{3e18}{m^{-3}} & 0.558 & 0.529 & 0.435 & 0.98 & 1.04 & 0.045 \\
+edge 2000, \SI{2e18}{m^{-3}} & 0.659 & 0.633 & 0.534 & 0.74 & 0.75 & 0.328 \\
+edge 2000, \SI{3e18}{m^{-3}} & 0.576 & 0.549 & 0.444 & 0.96 & 0.98 & 0.057 \\
+edge 5000, \SI{2e18}{m^{-3}} & 0.678 & 0.654 & 0.545 & 0.72 & 0.69 & 0.367 \\
+edge 5000, \SI{3e18}{m^{-3}} & 0.589 & 0.565 & 0.452 & 0.94 & 0.94 & 0.078 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_drr_ie_edge_mv_scan_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{As Fig.~\ref{fig:drrprofile}, for the edge $D_{ie}$ $\times$ main vessel neutral density scan, one column per main
+vessel density, with a $T_e$ row (third), and the Thomson (black) and ELA (red) data on the density and $T_e$ rows.}
+\label{fig:edgemv}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{\code{drr\_ie\_edge\_mv\_scan/edge\_2000\_mainVessel\_3e18} at \SI{0.6}{ms} with different forward models.}
+\label{tab:edgemvzeff}
+\begin{tabular}{lrrrrr}
+\toprule
+& $|b| = \SI{12.2}{cm}$ & \SI{10.7}{cm} & Inner & \multicolumn{2}{c}{$\Ar$} \\
+\cmidrule(lr){5-6}
+& & & & inner & outer \\
+\midrule
+Measured (corrected) & 0.577 & 0.538 & 0.428 & & \\
+Lookup table $\sigma$ & 0.655 & 0.634 & 0.548 & 0.71 & 0.75 \\
+ADAS, full energy & 0.604 & 0.579 & 0.477 & 0.87 & 0.90 \\
+ADAS, three components, $Z_\mathrm{eff} = 1$ & 0.559 & 0.532 & 0.427 & 1.00 & 1.04 \\
+\quad $Z_\mathrm{eff} = 1.5$ (C, default) & 0.576 & 0.549 & 0.444 & 0.96 & 0.98 \\
+\quad $Z_\mathrm{eff} = 1.5 \to 3.9$ at the edge (C) & 0.640 & 0.603 & 0.476 & 0.88 & 0.81 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Bohm, gyro-Bohm and critical-gradient transport}
+\label{sec:anom}
+
+The next models take their radial shape from the plasma. An anomalous $D_\mathrm{anom}$ is added to $D_{ie}$ on every bin,
+\begin{equation}
+D_\mathrm{anom} = C\,\frac{T_e}{16\,eB_0}\,F(r),
+\label{eq:danom}
+\end{equation}
+with one coefficient $C$ and one of these shape factors:
+\begin{description}
+\item[Bohm:] $F = 1$. With $T_e \approx \SI{35}{eV}$ and $B_0 = \SI{0.41}{T}$, $C = 1$ is $\sim$\SI{5}{m^2/s} on axis. It follows
+$T_e$, so it is largest there. On the classical $D_{ie}$ (multiplier 1).
+\item[Gyro-Bohm:] $F = \rho_s/a_0$, with $\rho_s = \sqrt{m_i T_e}/(eB_0) \approx \SI{2.1}{mm}$ the ion sound gyroradius. $F \approx 0.013$,
+so $C = 1$ is only $\sim$\SI{0.07}{m^2/s} on axis. On the classical $D_{ie}$.
+\item[Critical gradient:] $F = \max(0, a_0|\mathrm{d}n/\mathrm{d}r|/n - g_c)$: stiff transport that switches on wherever the
+density gradient, of either sign, exceeds a critical value, so a hollow edge peak drives its own transport. On the reference
+$D_{ie}$ (multiplier 100).
+\end{description}
+$D_\mathrm{anom}$ is the same for every ion speed and ambipolar like $D_{ie}$. It is evaluated from the profiles at the start of each step
+and relaxed towards that value by 0.2 per step. All three match the 27-shot mean as well as the hand-made profile, at the right neutral density
+(Tables~\ref{tab:anom}, \ref{tab:bgb}; Figs.~\ref{fig:bohm}--\ref{fig:critgrad}). Under Bohm and gyro-Bohm the classical
+$D_{ie}$ is a thousandth of $D_\mathrm{anom}$, so the anomalous term alone sets the profile.
+
+\paragraph{Bohm.} It flattens the whole profile. The shape improves up to $C \approx 4$ and then saturates (outer/inner excess
+1.14--1.27 for $C = 1$, 1.06--1.14 for $C = 2$, 1.05--1.08 for $C \ge 4$). A larger $C$ also lowers the density, so $C$ and
+the neutral density trade off. The best run, $C = 4$ at \SI{2.5e18}{m^{-3}}, has $\Ar$ = 0.98 / 1.05 (NMAE 0.044), with $D$ =
+\SI{21}{m^2/s} on axis and \SI{9}{m^2/s} at $a_0$. Plain Bohm ($C = 1$) gets the level at \SI{2e18}{m^{-3}} but keeps part of
+the edge peak (0.95 / 1.16). Four times the Bohm coefficient across the whole plasma is large, but nothing here excludes it.
+
+\paragraph{Gyro-Bohm.} The same $D$ on axis as Bohm needs a coefficient $a_0/\rho_s \approx 76$ times larger. Figure~\ref{fig:bgb} and
+Table~\ref{tab:bgb} compare the two at the same $D$ on axis, through the Bohm-equivalent coefficient $C_\mathrm{eq} = C\rho_s/a_0$. The extra
+$\sqrt{T_e}$ of gyro-Bohm makes its $D$ fall faster towards the edge ($\sim$40\% lower at $a_0$), so it always leaves a
+little more of the edge peak. Its best fit, $C = 600$, needs about twice the Bohm coefficient ($C_\mathrm{eq} = 7.6$; $\Ar$ = 0.94 / 1.00), and
+then gives the same density profile to $\sim$10\%. So the transport that fits is of Bohm level whatever its form, two orders of magnitude
+above gyro-Bohm. With the gyroradius of the \SI{\sim10}{keV} beam ions, 15 times $\rho_s$, $C$ would be that much
+smaller, but the radial scaling would change. Using the midplane field $B_0$ is the most favourable choice for gyro-Bohm: mapped to
+the midplane, $D$ is independent of where along the field the transport acts for Bohm, and falls as $B^{-1/2}$ for gyro-Bohm.
+
+\paragraph{Critical gradient.} The transport appears only where the edge peak forms, between $r \approx \SI{0.12}{m}$ and $a_0$,
+and reaches \SI{90}{m^2/s} at $a_0$ for $C = 30$, $g_c = 0.5$, while the core keeps $\sim$\SI{2}{m^2/s}. The peak becomes a
+shoulder. That run has $\Ar$ = 0.99 / 1.07 (NMAE 0.056) at \SI{3e18}{m^{-3}}, and the result depends only weakly on $C$ and $g_c$
+(all six runs within 0.03 in $f$). $D$ is ragged near $a_0$ (a lagged, stiff coefficient), but the density is smooth.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Anomalous transport runs at \SI{0.6}{ms} against the 27-shot mean ($Z_\mathrm{eff} = 1.5$ as carbon), other than
+those of Table~\ref{tab:bgb}. NMAE: steady state, of $A$.}
+\label{tab:anom}
+\begin{tabular}{lrrrrrr}
+\toprule
+Run & $|b| = \SI{12.2}{cm}$ & \SI{10.7}{cm} & Inner & \multicolumn{2}{c}{$\Ar$} & NMAE \\
+\cmidrule(lr){5-6}
+& & & & inner & outer & \\
+\midrule
+Measured (corrected) & 0.581 & 0.538 & 0.428 & & & \\
+\multicolumn{7}{l}{Bohm, main vessel \SI{2e18}{m^{-3}}} \\
+\quad $C = 1$ & 0.521 & 0.495 & 0.447 & 0.95 & 1.16 & 0.071 \\
+\quad $C = 2$ & 0.573 & 0.539 & 0.465 & 0.90 & 1.00 & 0.093 \\
+\quad $C = 4$ & 0.617 & 0.583 & 0.497 & 0.82 & 0.87 & 0.183 \\
+\multicolumn{7}{l}{Bohm, main vessel \SI{3e18}{m^{-3}}} \\
+\quad $C = 0.25$ & 0.324 & 0.332 & 0.337 & 1.28 & 1.91 & 0.320 \\
+\quad $C = 1$ & 0.408 & 0.384 & 0.347 & 1.25 & 1.59 & 0.280 \\
+\quad $C = 2$ & 0.463 & 0.429 & 0.360 & 1.21 & 1.38 & 0.217 \\
+\quad $C = 4$ & 0.512 & 0.475 & 0.387 & 1.12 & 1.21 & 0.134 \\
+\quad $C = 8$ & 0.546 & 0.512 & 0.420 & 1.02 & 1.09 & 0.063 \\
+\multicolumn{7}{l}{Bohm, main vessel \SI{5e18}{m^{-3}}} \\
+\quad $C = 2$ & 0.323 & 0.294 & 0.242 & 1.68 & 2.01 & 0.518 \\
+\multicolumn{7}{l}{Gyro-Bohm} \\
+\quad $C = 150$, \SI{2e18}{m^{-3}} & 0.538 & 0.509 & 0.448 & 0.95 & 1.11 & 0.062 \\
+\quad $C = 300$, \SI{2e18}{m^{-3}} & 0.589 & 0.555 & 0.474 & 0.88 & 0.95 & 0.111 \\
+\quad $C = 600$, \SI{3e18}{m^{-3}} & 0.524 & 0.488 & 0.397 & 1.09 & 1.16 & 0.110 \\
+\multicolumn{7}{l}{Critical gradient, main vessel \SI{3e18}{m^{-3}}} \\
+\quad $C = 3$, $g_c = 0.5$ & 0.514 & 0.482 & 0.412 & 1.05 & 1.19 & 0.081 \\
+\quad $C = 10$, $g_c = 0.5$ & 0.537 & 0.502 & 0.423 & 1.02 & 1.12 & 0.065 \\
+\quad $C = 30$, $g_c = 0.5$ & 0.554 & 0.518 & 0.433 & 0.99 & 1.07 & 0.056 \\
+\quad $C = 30$, $g_c = 1$ & 0.532 & 0.496 & 0.417 & 1.03 & 1.14 & 0.071 \\
+\multicolumn{7}{l}{Critical gradient, main vessel \SI{5e18}{m^{-3}}} \\
+\quad $C = 30$, $g_c = 0.5$ & 0.415 & 0.380 & 0.308 & 1.39 & 1.58 & 0.381 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Bohm against gyro-Bohm at \SI{2.5e18}{m^{-3}} and \SI{0.6}{ms}, ordered by the Bohm-equivalent coefficient
+$C_\mathrm{eq}$ ($C$ for Bohm, $C\rho_s/a_0$ on axis for gyro-Bohm), with the total $D$ on axis and at $a_0$.}
+\label{tab:bgb}
+\begin{tabular}{lrrrrrrr}
+\toprule
+& $C$ & $C_\mathrm{eq}$ & \multicolumn{2}{c}{$\Ar$} & NMAE & \multicolumn{2}{c}{$D$ [\si{m^2/s}]} \\
+\cmidrule(lr){4-5}\cmidrule(lr){7-8}
+& & & inner & outer & & axis & $a_0$ \\
+\midrule
+Bohm & 1 & 1.00 & 1.11 & 1.38 & 0.159 & 6.1 & 2.0 \\
+Gyro-Bohm & 76 & 1.08 & 1.14 & 1.49 & 0.209 & 6.6 & 1.2 \\
+Bohm & 2 & 2.00 & 1.06 & 1.20 & 0.094 & 11.6 & 4.3 \\
+Gyro-Bohm & 150 & 2.09 & 1.11 & 1.33 & 0.157 & 12.3 & 2.5 \\
+Bohm & 4 & 4.00 & 0.98 & 1.05 & 0.044 & 21.0 & 9.3 \\
+Gyro-Bohm & 300 & 4.00 & 1.05 & 1.15 & 0.077 & 21.6 & 5.6 \\
+Bohm & 8 & 8.00 & 0.89 & 0.94 & 0.103 & 37.6 & 19.5 \\
+Gyro-Bohm & 600 & 7.59 & 0.94 & 1.00 & 0.052 & 36.9 & 12.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_bohm_mv_scan_bohm_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Bohm runs at \SI{0.6}{ms}, one column per main vessel neutral density, coloured by $C$: shine-through fraction
+against the 27-shot mean (first row); midplane ion density (second) and $T_e$ (third), with the Thomson (black) and ELA
+(red) data; $D_{ie}$ (dashed), $D_\mathrm{Bohm}$ (dotted) and their sum (solid; $D_\mathrm{Bohm}$ lies under it) (fourth).}
+\label{fig:bohm}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_bohm_vs_gyrobohm_mainVessel_2.5e18_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Bohm (left) and gyro-Bohm (right) at \SI{2.5e18}{m^{-3}}, coloured on one scale by the Bohm-equivalent
+coefficient (the same colour is the same $D$ on axis): rows as Fig.~\ref{fig:bohm}.}
+\label{fig:bgb}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_anomalous_transport_scan_critgrad_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Critical-gradient runs at \SI{0.6}{ms}: rows as Fig.~\ref{fig:bohm}, with $D_{ie}$ ($\times$100), $D_\mathrm{crit}$
+(total $-$ $D_{ie}$; not drawn below 5\% of $D_{ie}$) and their sum; thick lines $g_c = 0.5$, thin $g_c = 1$.}
+\label{fig:critgrad}
+\end{figure}
+
+\subsection{Interchange-driven transport}
+\label{sec:interchange}
+
+The models above do not say why the transport should be there. Interchange (flute) modes are expected in WHAM, most of all at the edge,
+and tie the transport to the pressure gradient.
+
+\paragraph{The drive.} A pressure falling outwards is unstable where the field lines are concave towards the axis (bad
+curvature). In the model's field (Fig.~\ref{fig:icdrive}a) the curvature is negligible for $z < \SI{0.3}{m}$, bad for $0.3 <
+z < \SI{0.64}{m}$ (up to \SI{2.4}{m^{-1}} on the surface through $a_0$) and good from there to the throat. Weighted by $\mathrm{d}l/B$ the bad part
+outweighs the good about 6:1 ($\int\kappa\,\mathrm{d}z/b$ = 0.32 against 0.05), so the central cell is unstable on its
+own (the Rosenbluth--Longmire criterion~\cite{rosenbluth1957}). An axisymmetric mirror is stabilized from outside it: by
+the expander plasma in good curvature, line tying to conducting ends, finite Larmor radius and sheared
+rotation~\cite{ryutov2011}. None of these is in the model. The density stays above 90\% of its midplane value out to
+$z \approx \SI{0.5}{m}$, so the pressure fills the bad-curvature region. Paraxially the curvature is proportional to the
+midplane radius at every $z$, so the drive of a flux surface is, up to a constant,
+\begin{equation}
+G = -\frac{\mathrm{d}\ln p}{\mathrm{d}\ln r} = \frac{r}{L_p},
+\end{equation}
+with $p = n(T_i + T_e)$ the total midplane pressure, fast ions included. It is an edge drive (Fig.~\ref{fig:icdrive}b, c)
+because of the factor $r$, and because the ion pressure dominates (the fast ions give $T_i \approx \SI{230}{eV}$ on axis,
+against $T_e \approx \SI{34}{eV}$) and falls outwards even where the density is hollow. In the reference run $G \approx 0.1$ in
+the core and 2--5 beyond $r = \SI{0.13}{m}$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{interchange_drive.png}
+\caption{(a) Curvature (left axis; $> 0$ bad) and radius (right axis) of the flux surface through $a_0$ against $z$; the
+SOL flux tubes end at the limiter (dashed). (b) Midplane density, total pressure and electron pressure of the reference
+run, over their values on axis. (c) $G$ of the reference run and of \code{interchange\_10\_crit\_0.5\_mainVessel\_3e18}
+with interchange everywhere (\SI{3e18}{m^{-3}}, local $G$, \SI{0.6}{ms}), and of
+\code{interchange\_100\_crit\_0.25\_mainVessel\_1.75e18} in the core only (\SI{2.4}{ms}; local $G$, and dashed the averaged
+$G$ the driver used at the end of the run).}
+\label{fig:icdrive}
+\end{figure}
+
+\paragraph{The model.} Without stabilization a mixing-length estimate ($\gamma \sim c_s/\sqrt{R_c L_p} \sim
+\SI{e6}{s^{-1}}$, $D \sim \gamma/k_\perp^2$ with $k_\perp \sim 1/a_0$) gives $D \sim \SI{e4}{m^2/s}$, which would empty
+the plasma in microseconds, so WHAM must sit near marginal stability. Hence a threshold model: Eq.~(\ref{eq:danom}) with
+\begin{equation}
+F = \max(0, G - G_c)
+\end{equation}
+on the classical $D_{ie}$, where $G_c$ stands for the stabilization the model lacks. Unlike the critical gradient, only a pressure that falls
+outwards drives it. The same $D$ for every ion speed describes an exchange of whole flux tubes, which
+carries their energy with the particles. The drive uses the isotropic midplane pressure rather than $p_\perp + p_\parallel$ weighted along the line,
+and finite Larmor radius may reduce the fast ions' share of it.
+
+\paragraph{First version: local $G$, on every flux tube.} (Fig.~\ref{fig:iclocal}, Table~\ref{tab:interchange}; $C$ = 10, 30, 100, $G_c$ = 0.25,
+0.5, 1, at 2 and \SI{3e18}{m^{-3}}.) All nine runs at \SI{3e18}{m^{-3}} match the SEE mean (NMAE 0.047--0.11, outer/inner excess
+1.00--1.05); those at \SI{2e18}{m^{-3}} are too thin (Thomson $s$ = 1.2--1.65). They have two defects:
+\begin{itemize}
+\item \textbf{A density spike on axis} ($n(0)/n(\SI{0.05}{m})$ = 1.06--1.48). $G \to 0$ there because of the factor $r$, so nothing
+is transported inside $r \approx \SI{0.03}{m}$. A real $m = 1$ flute shifts the whole column and would mix the core.
+\item \textbf{A dense SOL.} $D_\mathrm{int}$ is largest at the pressure drop at $a_0$ and beyond (up to $\sim$\SI{600}{m^2/s}), so
+the density falls smoothly from the axis into the SOL, without the edge shoulder that the outer Thomson points favour
+($\chi^2_\mathrm{shape}$ = 1.30--1.64, against 1.16 for Bohm).
+\end{itemize}
+
+\paragraph{Second version: averaged $G$, core only.} Two changes address them.
+\begin{itemize}
+\item \textbf{Finite width.} A mode of finite radial extent sees the drive over that extent, so $G$ is averaged over a 2D Gaussian patch of
+standard deviation $w = \SI{4}{cm}$ ($\approx a_0/4$) centred on each bin. The ring $r'$ has the weight
+\begin{equation}
+r'\,\mathrm{d}r'\;e^{-(r - r')^2/2w^2}\;e^{-rr'/w^2}\,I_0(rr'/w^2),
+\end{equation}
+the angular integral of the Gaussian. This lifts $G$ on axis to $\sim$0.4--0.6, above the threshold for $G_c \le 0.5$. Core and SOL are averaged separately, so
+the large $G$ of the drop at $a_0$ does not leak into the core.
+\item \textbf{No interchange in the SOL.} A flute grows from the charge separation of the curvature and $\nabla B$ drifts. On a
+field line that ends on a conductor that charge flows out through the sheath, which short-circuits the
+drive~\cite{ryutov2011}. The SOL tubes end on the limiter inside the central cell; the core tubes end far out in the
+expander, reached through a thin plasma, where this line tying is weak. The biased limiter also drives sheared rotation at just that radius. The curvature alone
+argues the other way: the SOL tubes see only the bad part of it, so without line tying or shear they would be the more
+unstable. The model contains neither, so this is a choice.
+\end{itemize}
+
+\paragraph{Results of the second version.} (Fig.~\ref{fig:iccore}, Table~\ref{tab:interchange}; $C$ = 1--100, $G_c$ = 0.25, 0.5, 1, at
+1.5--\SI{3e18}{m^{-3}}.) These runs reach steady state only at 0.8--\SI{2.4}{ms}.
+\begin{itemize}
+\item \textbf{Less fueling is needed.} The SOL was the main particle sink. Without interchange there the level needs \SI{1.75e18}{m^{-3}}
+instead of \SI{3e18}{m^{-3}}; at 2.5 and \SI{3e18}{m^{-3}} the outer chords are over-attenuated by 43--116\%.
+\item \textbf{$G_c = 0.25$ fits.} With $C \ge 10$ the edge peak is gone, and at \SI{1.75e18}{m^{-3}} the runs match SEE as well
+as the other models: NMAE 0.052, 0.049 and 0.047 for $C$ = 10, 30 and 100. The transport is stiff, so the profile sits at the threshold
+and hardly depends on $C$. The ELA prefer $C \approx 10$, because stronger transport cools the core
+(Sec.~\ref{sec:ela}). $D_\mathrm{int}$ is then Bohm-level: 10--\SI{20}{m^2/s} at $r = \SI{0.05}{m}$ and 25--\SI{95}{m^2/s} at $a_0$ for
+$C$ = 10--100.
+\item \textbf{$G_c \ge 0.5$ does not.} For $G_c = 0.5$ the averaged $G$ stays below threshold inside $r \approx \SI{0.05}{m}$, which is
+hardly fuelled: the density has a hole on axis (0.84 against \SI{1.59e19}{m^{-3}} at \SI{5}{cm} for $C = 30$), which neither Thomson
+($\chi^2_\mathrm{shape}$ = 2.2--2.6) nor the ELA see. $G_c = 1$, and $C = 1$ at any $G_c$, leave the edge peak.
+\item \textbf{The profile is a step.} For $C = 100$, $G_c = 0.25$ the density rises slowly from the axis to $a_0$ (1.5 to
+\SI{1.9e19}{m^{-3}}) and falls to \SI{0.1e19}{m^{-3}} at the outer edge of the SOL. The Bohm runs are lower inside and spread their density into
+the SOL. Thomson, which stops at \SI{0.13}{m}, fits both equally well.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Interchange runs against the 27-shot mean ($Z_\mathrm{eff} = 1.5$ as carbon): on every flux tube with local $G$ at
+\SI{0.6}{ms}, core only with $G$ averaged over \SI{4}{cm} at \SI{2.4}{ms}. NMAE: steady state, of $A$; Thomson $n_e$ level
+$s$ and shape.}
+\label{tab:interchange}
+\begin{tabular}{lrrrrr}
+\toprule
+Run & \multicolumn{2}{c}{$\Ar$} & NMAE & \multicolumn{2}{c}{Thomson $n_e$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}
+& inner & outer & & $s$ & $\chi^2_\mathrm{shape}$ \\
+\midrule
+\multicolumn{6}{l}{Everywhere, local $G$, main vessel \SI{3e18}{m^{-3}}} \\
+\quad $C = 10$, $G_c = 0.25$ & 0.96 & 1.01 & 0.047 & 1.03 & 1.30 \\
+\quad $C = 10$, $G_c = 0.5$ & 0.98 & 1.01 & 0.047 & 0.97 & 1.39 \\
+\quad $C = 30$, $G_c = 1$ & 0.99 & 0.98 & 0.050 & 0.93 & 1.46 \\
+\quad $C = 100$, $G_c = 0.25$ & 0.86 & 0.92 & 0.110 & 1.18 & 1.29 \\
+\multicolumn{6}{l}{Core only, $G$ averaged, main vessel \SI{1.75e18}{m^{-3}}} \\
+\quad $C = 10$, $G_c = 0.25$ & 1.02 & 1.12 & 0.052 & 1.05 & 1.13 \\
+\quad $C = 30$, $G_c = 0.25$ & 1.03 & 1.08 & 0.049 & 0.98 & 1.15 \\
+\quad $C = 100$, $G_c = 0.25$ & 1.03 & 1.07 & 0.047 & 0.95 & 1.18 \\
+\quad $C = 30$, $G_c = 0.5$ & 1.00 & 1.13 & 0.063 & 1.15 & 2.64 \\
+\multicolumn{6}{l}{Core only, $G$ averaged, other main vessel densities} \\
+\quad $C = 30$, $G_c = 0.25$, \SI{1.5e18}{m^{-3}} & 0.90 & 0.94 & 0.102 & 1.11 & 1.15 \\
+\quad $C = 30$, $G_c = 0.25$, \SI{2e18}{m^{-3}} & 1.14 & 1.21 & 0.138 & 0.89 & 1.15 \\
+\quad $C = 100$, $G_c = 0.25$, \SI{2.5e18}{m^{-3}} & 1.36 & 1.43 & 0.305 & 0.75 & 1.25 \\
+\quad $C = 30$, $G_c = 1$, \SI{2.5e18}{m^{-3}} & 1.06 & 1.66 & 0.153 & 1.71 & 1.06 \\
+\quad $C = 1$, $G_c = 0.25$, \SI{2.5e18}{m^{-3}} & 1.26 & 1.85 & 0.293 & 1.35 & 1.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_interchange_scan_interchange_local_G_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Interchange everywhere, local $G$, at \SI{0.6}{ms}: rows as Fig.~\ref{fig:bohm}, coloured by $C$, line width
+$G_c$, with the best Bohm run (black dashed) on the density and $T_e$ rows.}
+\label{fig:iclocal}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_interchange_core_scan_interchange_G_averaged_over_w_4_cm_none_outside_a0_nH1.75e18_2.5e18_shinethru_fraction_sim2.40ms_exp6.45ms.png}
+\caption{As Fig.~\ref{fig:iclocal}, for interchange in the core only with $G$ averaged over \SI{4}{cm}, at \SI{2.4}{ms}, at
+main vessel densities of \SI{1.75e18}{m^{-3}} (the level of the SEE data) and \SI{2.5e18}{m^{-3}}.}
+\label{fig:iccore}
+\end{figure}
+
+\subsection{Bohm transport in the core only}
+\label{sec:bohmcore}
+
+To compare Bohm and interchange with the same SOL, Bohm ($C = 4$) was also run without anomalous transport outside $a_0$: only the
+classical $D_{ie}$ (0.01--\SI{0.05}{m^2/s}) acts there (Fig.~\ref{fig:bohmcore}, Table~\ref{tab:bohmcore}).
+\begin{itemize}
+\item \textbf{The core fills up.} Without the sink in the SOL the density on axis is 25--27\% higher at the same neutral density,
+and the current to the limiter falls by a fifth. The SEE level now needs \SI{1.75e18}{m^{-3}}, as for the core-only interchange.
+\item \textbf{Part of the edge peak returns.} Particles ionized at the edge no longer drain outward, and Bohm transport is
+weakest there, where $T_e$ is low. The density rises by $\sim$50\% from the axis to \SI{15}{cm} (2\% with Bohm
+everywhere). The best run has $\Ar$ = 1.02 / 1.15 (NMAE 0.063): worse than Bohm everywhere and
+the core-only interchange, but not excluded. Thomson allows it ($\chi^2_\mathrm{shape}$ = 1.09).
+\item \textbf{The SOL is a steep edge.} At \SI{19}{cm} the density is \SI{0.13e19}{m^{-3}}, against \SI{0.93e19}{m^{-3}} with
+Bohm everywhere. The limiter calorimeters test this (Sec.~\ref{sec:limiter}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{260709_bohm_core_only_vs_everywhere.png}
+\caption{Bohm $C = 4$ in the core only (solid) and on every flux tube (dashed) at \SI{2.4}{ms}; same colour, same main
+vessel neutral density. Shine-through fraction, midplane density with Thomson, total $D$, and the heat on the limiter with
+the calorimeters (Sec.~\ref{sec:limiter}; horizontal bars: width of each sensor). Dotted: $a_0$.}
+\label{fig:bohmcore}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Bohm $C = 4$, core only and everywhere, at \SI{2.4}{ms}. NMAE at that time. $P$ and $I$: power and ion current
+to the limiter along the field, all SOL bins. D1/C1, E1/C1: heat per midplane area on the sensors (measured 0.48--0.49 and
+0.17--0.19). $n$ in \SI{e19}{m^{-3}}.}
+\label{tab:bohmcore}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+$n_\mathrm{H,wall}$ & \multicolumn{2}{c}{$\Ar$} & NMAE & \multicolumn{2}{c}{Thomson $n_e$} & \multicolumn{3}{c}{$n$ at 0, 15, \SI{19}{cm}}
+& $P$ & $I$ & D1/C1 & E1/C1 \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}\cmidrule(lr){7-9}
+[m$^{-3}$] & inner & outer & & $s$ & $\chi^2$ & & & & [kW] & [A] & & \\
+\midrule
+\multicolumn{13}{l}{Core only} \\
+\SI{1.75e18}{} & 1.02 & 1.15 & 0.063 & 1.05 & 1.09 & 1.46 & 2.17 & 0.13 & 73 & 552 & 0.36 & 0.10 \\
+\SI{2e18}{} & 1.14 & 1.29 & 0.165 & 0.95 & 1.09 & 1.60 & 2.42 & 0.16 & 89 & 680 & 0.38 & 0.11 \\
+\SI{2.5e18}{} & 1.34 & 1.54 & 0.381 & 0.82 & 1.09 & 1.86 & 2.84 & 0.24 & 126 & 961 & 0.43 & 0.13 \\
+\multicolumn{13}{l}{Everywhere} \\
+\SI{2e18}{} & 0.82 & 0.87 & 0.168 & 1.25 & 1.17 & 1.26 & 1.25 & 0.74 & 117 & 909 & 0.77 & 0.52 \\
+\SI{2.5e18}{} & 0.99 & 1.06 & 0.043 & 1.05 & 1.17 & 1.49 & 1.52 & 0.93 & 157 & 1211 & 0.75 & 0.48 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fueling instead of transport: the energy of the wall neutrals}
+\label{sec:kn1dc}
+
+The edge peak could also be a fueling problem. KN1DC launches the wall neutrals as a Maxwellian flux at
+\SI{1.75}{eV}, and slow neutrals are ionized at the edge; faster ones get further in. On the reference
+transport their temperature was scanned over 1.75--\SI{20}{eV}, against neutral densities of 1--\SI{5e18}{m^{-3}}
+(Table~\ref{tab:kn1dc}, Fig.~\ref{fig:kn1dc}). The input fixes the neutral density at the wall, so at a fixed value faster neutrals also carry
+a larger flux. It applies to the gas box neutrals too, but those have no effect here (Sec.~\ref{sec:gasbox}).
+\begin{itemize}
+\item \textbf{Low density: penetration flattens the profile.} At \SI{1e18}{m^{-3}} hotter neutrals fill the core (the neutral density on
+axis rises from \SIrange{5e16}{1e17}{m^{-3}}) while the edge peak stays at
+$\sim$\SI{1.5e19}{m^{-3}}. The outer/inner excess falls from 1.28 to 1.07 at \SI{20}{eV}, where $\Ar$ = 1.03 / 1.10 (NMAE 0.072) with no
+extra transport at all.
+\item \textbf{Higher density: the plasma is opaque.} From \SI{3e18}{m^{-3}} the excess stays at 1.2--1.4 for every energy:
+the hotter neutrals still ionize near the edge, and their larger flux only feeds the peak.
+\end{itemize}
+So fueling can replace transport, but only in a low-density, hot-neutral corner at the
+edge of this scan. \SI{20}{eV} is well above the Franck--Condon energy of atoms from molecular dissociation
+($\sim$\SI{3}{eV}); a wall source that hot would need a large component of energetic reflected or charge-exchange-born
+atoms, which KN1DC's wall reflection model already treats separately.
+
+\begin{table}[htbp]
+\centering
+\caption{Wall neutral energy scan at \SI{0.6}{ms} (reference transport) against the 27-shot mean
+($Z_\mathrm{eff} = 1.5$ as carbon), with the Thomson density level $s$. The
+\SI{1e18}{m^{-3}} runs below \SI{20}{eV} reach steady state only at 0.8--\SI{1.6}{ms}.}
+\label{tab:kn1dc}
+\begin{tabular}{lrrrrr}
+\toprule
+Run & \multicolumn{2}{c}{$\Ar$} & Out/in & NMAE & Thomson $s$ \\
+\cmidrule(lr){2-3}
+& inner & outer & & & \\
+\midrule
+\SI{1.75}{eV}, \SI{1e18}{m^{-3}} & 0.58 & 0.75 & 1.28 & 0.594 & 2.04 \\
+\SI{5}{eV}, \SI{1e18}{m^{-3}} & 0.76 & 0.86 & 1.14 & 0.302 & 1.38 \\
+\SI{10}{eV}, \SI{1e18}{m^{-3}} & 0.79 & 0.86 & 1.09 & 0.252 & 1.27 \\
+\SI{20}{eV}, \SI{1e18}{m^{-3}} & 1.03 & 1.10 & 1.07 & 0.072 & 0.98 \\
+\SI{1.75}{eV}, \SI{2e18}{m^{-3}} & 0.87 & 1.13 & 1.29 & 0.162 & 1.42 \\
+\SI{3}{eV}, \SI{2e18}{m^{-3}} & 1.03 & 1.26 & 1.22 & 0.071 & 1.13 \\
+\SI{10}{eV}, \SI{2e18}{m^{-3}} & 1.24 & 1.41 & 1.14 & 0.239 & 0.88 \\
+\SI{1.75}{eV}, \SI{3e18}{m^{-3}} & 1.11 & 1.42 & 1.29 & 0.134 & 1.15 \\
+\SI{20}{eV}, \SI{3e18}{m^{-3}} & 2.03 & 2.61 & 1.28 & 0.697 & 0.66 \\
+\SI{1.75}{eV}, \SI{5e18}{m^{-3}} (reference) & 1.48 & 1.92 & 1.30 & 0.426 & 0.92 \\
+\SI{20}{eV}, \SI{5e18}{m^{-3}} & 2.56 & 3.57 & 1.39 & 0.870 & 0.62 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{260709060-260709088_mean27_kn1dc_energy_scan_shinethru_fraction_sim0.60ms_exp6.45ms.png}
+\caption{Wall neutral energy scan at \SI{0.6}{ms}, one column per main vessel neutral density: shine-through fraction
+against the 27-shot mean (first row), midplane ion density (second) and $T_e$ (third) with the Thomson (black) and ELA (red)
+data, and atomic neutral density (fourth), coloured by
+\code{TH\_at\_wall}.}
+\label{fig:kn1dc}
+\end{figure}
+
+\subsection{The best run of each kind}
+\label{sec:best}
+
+Table~\ref{tab:fits} collects them. All match the SEE mean to within 10\% in attenuation (15\% for the core-only Bohm run). The SEE data fix a level and one number of the profile
+shape, so they cannot tell the models apart. Interchange is the only one with a physical reason
+for its radial shape.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{The best run of each kind, with the limiter at \SI{0.67}{m}, against the reference: SEE (27-shot mean), Thomson density level and shape
+(260710). Main vessel neutral densities in m$^{-3}$. At \SI{0.6}{ms},
+except $^*$ at \SI{2.4}{ms}. The two runs with $D_\mathrm{SOL}$ are those of Sec.~\ref{sec:limiter}. Interchange on every
+flux tube, set aside for its density spike and dense SOL, is below the line.}
+\label{tab:fits}
+\begin{tabular}{llrrrrr}
+\toprule
+Model & Run & \multicolumn{2}{c}{$\Ar$} & SEE & \multicolumn{2}{c}{Thomson $n_e$} \\
+\cmidrule(lr){3-4}\cmidrule(lr){6-7}
+& & inner & outer & NMAE & $s$ & $\chi^2_\mathrm{shape}$ \\
+\midrule
+Edge $D_{ie}$ profile & edge 1000, \SI{3e18}{} & 0.98 & 1.04 & 0.045 & 1.04 & 1.27 \\
+Critical gradient & $C = 30$, $g_c = 0.5$, \SI{3e18}{} & 0.99 & 1.07 & 0.056 & 1.07 & 1.17 \\
+Bohm & $C = 4$, \SI{2.5e18}{} & 0.98 & 1.05 & 0.044 & 1.06 & 1.16 \\
+Gyro-Bohm & $C = 600$, \SI{2.5e18}{} & 0.94 & 1.00 & 0.052 & 1.08 & 1.18 \\
+Interchange, core only & $C = 100$, $G_c = 0.25$, \SI{1.75e18}{}$^*$ & 1.03 & 1.07 & 0.047 & 0.95 & 1.18 \\
+Bohm, core only & $C = 4$, \SI{1.75e18}{}$^*$ & 1.02 & 1.15 & 0.063 & 1.05 & 1.09 \\
+Bohm core, $D_\mathrm{SOL} = 0.3$ & $C = 4$, \SI{1.75e18}{}$^*$ & 0.95 & 1.06 & 0.058 & 1.12 & 1.11 \\
+Interchange core, $D_\mathrm{SOL} = 0.3$ & $C = 100$, $G_c = 0.25$, \SI{1.75e18}{}$^*$ & 0.95 & 0.99 & 0.053 & 1.05 & 1.18 \\
+Hot wall neutrals & \SI{20}{eV}, \SI{1e18}{} & 1.03 & 1.10 & 0.072 & 0.98 & 1.12 \\
+\midrule
+Interchange, everywhere & $C = 10$, $G_c = 0.5$, \SI{3e18}{} & 0.98 & 1.01 & 0.047 & 0.97 & 1.39 \\
+\midrule
+Reference & \code{Drr\_ie\_coeff\_100} & 1.48 & 1.92 & 0.426 & 0.92 & 1.04 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=======================================================================================================================
+\section{Independent checks}
+\label{sec:checks}
+
+\subsection{Thomson scattering}
+\label{sec:thomson}
+
+The Thomson profile is the average of 37 shots, 260710019--058, at \SI{7.83}{ms} (19 $n_e$ and
+18 $T_e$ points at $R = |x|$). It is from the day after the SEE ensemble, at the same nominal conditions; the average of
+2026-07-09 itself was found to be bad. The bars are the shot-to-shot standard error; the Rayleigh calibration
+of $n_e$ has a further common 6.7\% scale error. The model $m$ is interpolated to the Thomson radii and compared with the data $d$ through
+\begin{equation}
+s = \frac{\sum m\,d/\sigma^2}{\sum m^2/\sigma^2},\qquad
+\chi^2_\mathrm{shape} = \left\langle\left(\frac{s\,m - d}{\sigma}\right)^2\right\rangle,\qquad
+\chi^2 = \left\langle\left(\frac{m - d}{\sigma}\right)^2\right\rangle :
+\end{equation}
+$s$ is the level (data $\approx s \times$ model) and $\chi^2_\mathrm{shape}$ the shape after it.
+
+\begin{itemize}
+\item \textbf{The density level agrees.} The best run of each kind has $s$ = 0.95--1.12 (Table~\ref{tab:fits}), and the
+eleven best runs of the edge-$D_{ie}$, critical-gradient and Bohm scans 1.00--1.07 (Fig.~\ref{fig:thomsonscan}). Thomson was not used
+to choose them, so it supports both the forward model of the SEE array and the neutral density that the SEE data select: transport runs at
+\SI{1e18}{m^{-3}} have half the Thomson density. The reference is close too ($s = 0.92$)
+because its excess sits in the edge peak, which Thomson barely sees.
+\item \textbf{The density shape is not resolved.} $\chi^2_\mathrm{shape}$ is 1.0--1.5 for almost every run, the hollow reference included. The
+three outermost points ($r$ = 0.105--\SI{0.128}{m}) lie above the flattened runs, but with 40--70\% errors, so by only 1--1.5$\sigma$ each.
+Interchange on every flux tube fits worst (1.30--1.64). Nothing is measured beyond \SI{0.13}{m}, where the edge peak sits.
+\item \textbf{$T_e$ does not test the models.} It scatters between 12 and \SI{70}{eV}, beyond its bars. The fitted level is
+misleading: $s$ = 0.67--0.85 seems to put the data 15--35\% below every run, but the bars grow with $T_e$, so the four coldest points carry 63\% of
+the weight. The median point is \emph{above} the model, by a factor of 1.2 (Bohm) to 1.3 (core-only interchange). The ELA give a more precise $T_e$.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Thomson (260710, \SI{7.83}{ms}) against runs at \SI{0.6}{ms}, with the SEE NMAE of each ($Z_\mathrm{eff} = 1.5$;
+for the neutral density scan run, $Z_\mathrm{eff} = 1$).}
+\label{tab:thomson}
+\begin{tabular}{lrrrrrr}
+\toprule
+Run & SEE NMAE & \multicolumn{3}{c}{$n_e$} & \multicolumn{2}{c}{$T_e$} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}
+& & $s$ & $\chi^2_\mathrm{shape}$ & $\chi^2$ & $s$ & $\chi^2_\mathrm{shape}$ \\
+\midrule
+Reference (\code{Drr\_ie\_coeff\_100}) & 0.43 & 0.92 & 1.04 & 1.19 & 0.72 & 1.85 \\
+Neutral density scan, \SI{2e18}{m^{-3}} & 0.11 & 1.49 & 1.08 & 3.12 & 0.67 & 1.81 \\
+Edge $D_{ie}$ 1000, \SI{3e18}{m^{-3}} & 0.045 & 1.04 & 1.27 & 1.29 & 0.75 & 1.78 \\
+Edge $D_{ie}$ 2000, \SI{3e18}{m^{-3}} & 0.057 & 1.02 & 1.36 & 1.37 & 0.76 & 1.77 \\
+Critical gradient 30, 0.5, \SI{3e18}{m^{-3}} & 0.056 & 1.07 & 1.17 & 1.26 & 0.74 & 1.81 \\
+Bohm 4, \SI{2.5e18}{m^{-3}} & 0.044 & 1.06 & 1.16 & 1.22 & 0.75 & 1.77 \\
+Bohm 8, \SI{3e18}{m^{-3}} & 0.063 & 1.00 & 1.20 & 1.20 & 0.81 & 1.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{thomson_260710_vs_reduced_model.png}
+\caption{Midplane $n_e$ (left) and $T_e$ (right) of selected runs against the Thomson average of 260710019--058.}
+\label{fig:thomson}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{thomson_260710_vs_see_fit_scans.png}
+\caption{Thomson density level $s$ (left) and shape $\chi^2$ (right) of every run of the edge-$D_{ie}$,
+critical-gradient and Bohm scans, against its SEE steady-state NMAE.}
+\label{fig:thomsonscan}
+\end{figure}
+
+\subsection{End loss analyzers}
+\label{sec:ela}
+
+The ELA collect the ions that leave along the field. The data are from the day of the SEE ensemble (34 shots,
+260709052--089, which include its 27), at \SI{6.0(3)}{ms}, and map to 1.8--\SI{8.1}{cm} at the midplane.
+
+\paragraph{What is measured.} Each analyzer gives a cut-off voltage $V^*$, the potential drop the ions fell through from the midplane to
+the wall, and the ion flux $\Gamma$, mapped to the mirror throat. The density and $T_e$ are derived from these:
+\begin{equation}
+T_e = V^*/5, \qquad n = \frac{\Gamma}{1.53\,\sqrt{T_e/2\pi m_i}}.
+\end{equation}
+Their error bars (30\% on $T_e$, 10\% on $n$) are mostly the uncertainty of the two factors, which moves all the points together;
+$V^*$ itself is measured to 1--2\%. The model has both measured quantities: its potential drop $\phi$, and its axial ion loss per flux tube, half to
+each end, at the throat field. Table~\ref{tab:ela} and Fig.~\ref{fig:ela} compare all four. The ELA $T_i$ (22--\SI{27}{eV}) is
+left out: it is the parallel temperature of the escaping ions, while that of the model includes the tail of the beam ions.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{ELA (260709, \SI{6}{ms}) against the runs of Table~\ref{tab:fits}, at \SI{0.6}{ms} ($^*$ \SI{2.4}{ms}, \SI{1.75e18}{m^{-3}}). Level: ELA over
+model, mean of the six analyzers. Fall: the outermost analyzer over the innermost one.}
+\label{tab:ela}
+\begin{tabular}{lrrrrrr}
+\toprule
+Run & \multicolumn{4}{c}{Level, ELA / model} & \multicolumn{2}{c}{Fall} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+& $T_e$ & $V^*$ & $n$ & $\Gamma$ & $V^*$ & $n$ \\
+\midrule
+Measured & & & & & 0.82 & 1.05 \\
+\midrule
+Edge $D_{ie}$ 1000, \SI{3e18}{} & 1.01 & 0.99 & 0.71 & 0.62 & 0.88 & 0.95 \\
+Critical gradient, \SI{3e18}{} & 1.00 & 0.98 & 0.73 & 0.65 & 0.89 & 1.03 \\
+Bohm $C = 4$, \SI{2.5e18}{} & 1.00 & 1.00 & 0.71 & 0.56 & 0.88 & 1.05 \\
+Gyro-Bohm $C = 600$, \SI{2.5e18}{} & 1.07 & 1.06 & 0.73 & 0.56 & 0.91 & 1.03 \\
+Hot wall neutrals, \SI{1e18}{} & 1.01 & 0.99 & 0.66 & 0.56 & 0.92 & 1.10 \\
+Bohm, core only, \SI{1.75e18}{}$^*$ & 0.98 & 0.99 & 0.70 & 0.52 & 0.85 & 1.13 \\
+Interchange, core only, $C = 100$, $G_c = 0.25$$^*$ & 1.17 & 1.12 & 0.63 & 0.45 & 0.86 & 1.13 \\
+Interchange, core only, $C = 10$, $G_c = 0.25$$^*$ & 1.03 & 1.02 & 0.69 & 0.51 & 0.82 & 1.23 \\
+Interchange, core only, $C = 30$, $G_c = 0.5$$^*$ & 0.97 & 0.97 & 0.80 & 0.76 & 0.65 & 2.18 \\
+Reference & 0.98 & 0.95 & 0.61 & 0.55 & 0.92 & 1.17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Potential and temperature.}
+\begin{itemize}
+\item \textbf{They agree with nothing adjusted.} The measured drop is 174 to \SI{143}{V}, and all models but one are within 6\%. The model's
+$\phi/T_e$ = 4.8--5.3 supports the factor 5.
+\item \textbf{Interchange at $C = 100$ is too cold}, by 12\% in $V^*$ and 17\% in $T_e$. $C = 10$ agrees to 3\%, so this limits how strong
+the core transport can be and is not an argument against interchange.
+\item \textbf{$G_c = 0.5$ is excluded.} Its density doubles between the innermost and the outermost analyzer, where the ELA
+see a flat profile, and its potential falls by 35\% instead of 18\%.
+\item \textbf{The fall of $V^*$ with radius} is slightly steeper than in most runs, but it changes during the
+shot (from 0.94 at \SI{4}{ms} to 0.81 at \SI{8}{ms}), so differences of a few percent mean little.
+\end{itemize}
+
+\paragraph{The flux is too low, probably because of the analyzer grids.} The ELA collect 45--65\% of the ions that the best runs lose through each
+throat, and the density derived from it is 27--37\% below the model's, although SEE and Thomson agree with the model's density. In the
+analysis files $\Gamma$ is the collector current density divided by the ion charge, with no correction for ions lost on
+the grids and no term for it in the error budget. The 56\% of the Bohm run would need a transmission of 82\% per grid for three grids, or 87\% for
+four. Until this is confirmed, the ELA $\Gamma$ and $n$ are best read as lower limits. $V^*$ and $T_e$ do not depend on it, nor do the profile
+shapes if all six analyzers have the same grids.
+
+The grids may not be the whole answer. Raising $\Gamma$ to the model's level would put $n$ 12--40\% above it, against the 20\%
+uncertainty of the factor 1.53 in one of the two analyses. The model may also lose its ions along the field too fast, or the loss may not split evenly between the two
+ends.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{260709_ela_vs_reduced_model.png}
+\caption{ELA (red) and Thomson (black) against the best run of each kind: $T_e$, potential drop, density and ion flux at the throat.
+The bars of $V^*$ and of the flux are the measurement error alone. Densities in the labels: main vessel neutral density in m$^{-3}$.}
+\label{fig:ela}
+\end{figure}
+
+\subsection{Limiter calorimeters}
+\label{sec:limiter}
+
+The SOL flux tubes end on the limiter, so the heat it receives, against radius, measures how far plasma spreads outside
+$a_0$ before it is lost along the field. This section has the limiter at \SI{0.67}{m}; Sec.~\ref{sec:limpos} moves it.
+
+\paragraph{The comparison.} Each limiter has four sensors, each a full ring. Traced along the field to the midplane they cover
+16.0--16.6 (C1), 16.6--17.1 (D1), 17.2--19.4 (E1) and 19.4--\SI{21.4}{cm} (E2), almost without gaps (\diag{sec:limsensors}).
+The measured heat is per midplane area and relative to C1 (\diag{sec:limarea}). The model's value is the power that leaves
+the SOL along the field (electrons and ions), averaged over the same ring. E2 lies mostly outside the modelled SOL, which is
+\SI{4}{cm} wide, and is not compared.
+
+\paragraph{Same SOL, different core.} A Bohm core ($C = 4$) and an interchange core ($C = 100$,
+$G_c = 0.25$) were run with the same constant $D_\mathrm{SOL}$ = 0.3, 1 or \SI{3}{m^2/s} on the SOL flux tubes, and with the classical $D_{ie}$ alone
+(Figs.~\ref{fig:limheat}, \ref{fig:limerr}; Table~\ref{tab:limheat}).
+\begin{itemize}
+\item \textbf{The SOL needs $D \approx \SI{0.4}{m^2/s}$.} Interpolated between the runs, the best value is
+\SI{0.4}{m^2/s} with the Bohm core and \SI{0.5}{m^2/s} with the interchange core at 1.75 and \SI{2e18}{m^{-3}}, and 0.2--\SI{0.3}{m^2/s} at
+\SI{2.5e18}{m^{-3}}. The classical SOL is somewhat too narrow, \SI{3}{m^2/s} far too broad.
+\item \textbf{Bohm transport cannot continue into the SOL.} It gives D1/C1 = 0.75 and E1/C1 = 0.48, against 0.48 and 0.18
+measured. Just inside $a_0$, $D$ is 10 (Bohm) to \SI{120}{m^2/s} (interchange), so it would have to drop by a factor of 20 or more
+there, as line tying and the biasing shear might make it.
+\item \textbf{The core is not tested.} At the same $D_\mathrm{SOL}$ the two cores give the same heat profile to within
+5--15\%, which a small change of $D_\mathrm{SOL}$ makes up. SEE and Thomson fit both about as well as the best runs of the scans.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{260709_limiter_heat_same_sol_mainVessel_1.75e18.png}
+\caption{Top: heat on the limiter per midplane area, relative to C1, for a Bohm core (left) and an interchange core (right)
+with the same $D_\mathrm{SOL}$ (colours), at \SI{1.75e18}{m^{-3}} and \SI{2.4}{ms}; dashed: Bohm on every flux tube.
+Bottom: the density of the same runs with Thomson.}
+\label{fig:limheat}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{260709_limiter_heat_error_vs_d_sol.png}
+\caption{Heat on D1 (left) and E1 (right) relative to C1 against the total $D$ in the SOL (mean of the four bins next to
+$a_0$), for both cores and three neutral densities. Leftmost points: classical transport only.}
+\label{fig:limerr}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Bohm and interchange cores with the same SOL at \SI{2.4}{ms}: heat relative to C1, SEE and Thomson. $D_\mathrm{SOL}$
+in m$^2$/s, without the classical part. Measured: D1/C1 = 0.48 (N), 0.49 (S); E1/C1 = 0.17, 0.19.}
+\label{tab:limheat}
+\begin{tabular}{llrrrrrrrr}
+\toprule
+$n_\mathrm{H,wall}$ & Core & $D_\mathrm{SOL}$ & D1/C1 & E1/C1 & \multicolumn{2}{c}{$\Ar$} & NMAE & \multicolumn{2}{c}{Thomson $n_e$} \\
+\cmidrule(lr){6-7}\cmidrule(lr){9-10}
+[m$^{-3}$] & & & & & inner & outer & & $s$ & $\chi^2_\mathrm{shape}$ \\
+\midrule
+\SI{1.75e18}{} & Bohm & classical & 0.36 & 0.10 & 1.02 & 1.15 & 0.063 & 1.05 & 1.09 \\
+& Interchange & classical & 0.37 & 0.10 & 1.03 & 1.07 & 0.051 & 0.95 & 1.18 \\
+& Bohm & 0.3 & 0.48 & 0.16 & 0.95 & 1.06 & 0.058 & 1.12 & 1.11 \\
+& Interchange & 0.3 & 0.44 & 0.15 & 0.95 & 0.99 & 0.053 & 1.05 & 1.18 \\
+& Bohm & 1 & 0.56 & 0.24 & 0.87 & 0.95 & 0.117 & 1.21 & 1.13 \\
+& Interchange & 1 & 0.55 & 0.23 & 0.84 & 0.88 & 0.152 & 1.19 & 1.18 \\
+& Bohm & 3 & 0.68 & 0.39 & 0.78 & 0.83 & 0.212 & 1.33 & 1.16 \\
+& Interchange & 3 & 0.66 & 0.36 & 0.72 & 0.76 & 0.273 & 1.42 & 1.19 \\
+\midrule
+\SI{2e18}{} & Bohm & classical & 0.38 & 0.11 & 1.14 & 1.29 & 0.165 & 0.95 & 1.09 \\
+& Interchange & classical & 0.39 & 0.11 & 1.15 & 1.20 & 0.157 & 0.87 & 1.19 \\
+& Bohm & 0.3 & 0.47 & 0.16 & 1.06 & 1.18 & 0.091 & 1.01 & 1.11 \\
+& Interchange & 0.3 & 0.43 & 0.15 & 1.06 & 1.11 & 0.076 & 0.95 & 1.18 \\
+& Bohm & 1 & 0.57 & 0.26 & 0.97 & 1.06 & 0.049 & 1.09 & 1.13 \\
+& Interchange & 1 & 0.53 & 0.23 & 0.94 & 0.99 & 0.058 & 1.08 & 1.18 \\
+& Bohm & 3 & 0.68 & 0.41 & 0.87 & 0.93 & 0.118 & 1.19 & 1.16 \\
+& Interchange & 3 & 0.67 & 0.38 & 0.81 & 0.86 & 0.183 & 1.27 & 1.19 \\
+\midrule
+\SI{2.5e18}{} & Bohm everywhere & & 0.75 & 0.48 & 0.99 & 1.06 & 0.043 & 1.05 & 1.17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Only the shape is used.} C1, D1 and E1 together receive \SI{136}{J} per shot (north and south). The
+model puts 74--\SI{83}{kW} on them at \SI{0.3}{m^2/s} and \SI{1.75e18}{m^{-3}}, i.e.\ $\sim$\SI{0.6}{kJ} over \SI{8}{ms}, 4--5 times
+more. This is not explained; the rings leave almost no gaps, so missed area is not the reason. Most of the measured heat comes with the beam
+(\diag{sec:limsources}), and beam ions that hit the limiter on their gyro-orbits, charge-exchange neutrals and radiation are not in the model's
+limiter heat. They could change its shape.
+
+\subsection{Not used: the D\texorpdfstring{$_\alpha$}{-alpha} measurements}
+\label{sec:nodalpha}
+
+Neither D$_\alpha$ measurement can test the models at present. On the outer chords of the AXUV array the interference filter does not
+pass D$_\alpha$ (\diag{sec:axuvfilter}). The midplane fibers are not calibrated against each other, and three of
+their eight channels are in doubt (\diag{sec:dachannels}). With calibrated fibers the comparison would be worth making, because it tests
+where the neutrals are ionized (\diag{sec:dasynth}).
+
+%=======================================================================================================================
+\section{The limiter at its real position}
+\label{sec:limpos}
+
+The best runs were repeated with $Z_\mathrm{lim} = \SI{0.775}{m}$ and everything else unchanged, except that the model's gas box, which must lie beyond the limiter, was
+moved from 0.775 to its real position, \SI{0.80}{m}: Bohm and interchange cores with $D_\mathrm{SOL}$ = 0 (classical), 0.1, 0.3 and \SI{1}{m^2/s},
+and the four models that act on every flux tube. A control run with only the gas box moved is the same as the original, so the changes
+below are due to the limiter. All values are at \SI{2.4}{ms}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{260709_limiter_position_heat.png}
+\caption{Heat on D1 (left) and E1 (right) relative to C1 against $D$ in the SOL, with the limiter at \SI{0.775}{m} (solid, filled) and at \SI{0.67}{m}
+(dashed, open). Cores at \SI{1.75e18}{m^{-3}}; leftmost points: classical transport only.}
+\label{fig:limposheat}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{No run fits the limiter heat} (Fig.~\ref{fig:limposheat}, Table~\ref{tab:limpos}). D1/C1 is 0.97--1.07 and E1/C1 0.99--1.94,
+against 0.48 and 0.17--0.19 measured. With transport on every flux tube the heat is flat; with transport in the core only it rises outward, and a lower $D_\mathrm{SOL}$ makes it
+\emph{worse}, the opposite of Sec.~\ref{sec:limiter}.
+\item \textbf{The SOL fills with plasma} (Fig.~\ref{fig:limposprof}). The density rises outward to 2--\SI{3e19}{m^{-3}} at \SI{19}{cm}, where it
+was 0.1--\SI{1.4e19}{m^{-3}} for the same models before.
+\item \textbf{The outer-chord excess returns.} The outer/inner excess is 1.18--1.41 in every run, against 1.30 in the
+reference run that started this work and 1.03--1.13 for the same models at \SI{0.67}{m}. The peak has moved from inside $a_0$ into the SOL, which the chords also
+cross. Bohm on every flux tube at \SI{2e18}{m^{-3}} comes closest ($\Ar$ = 1.01 / 1.22, NMAE 0.073).
+\item \textbf{The core is starved if transport acts only there.} Its density falls to 0.8--\SI{1.0e19}{m^{-3}}: Thomson is 1.6--1.8 times higher, the inner
+chords have 16--27\% too little attenuation, and with less density the core is 20--40\% hotter than the ELA $T_e$. By \SI{4}{ms} it has lost another 6--15\% in the runs checked. Bohm and gyro-Bohm on
+every flux tube keep the core at the Thomson level ($s$ = 1.01--1.26).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{The limiter at \SI{0.775}{m}, at \SI{2.4}{ms}. $D_\mathrm{SOL}$ in m$^2$/s (cl.: classical only), neutral density in \SI{e18}{m^{-3}}. D1/C1, E1/C1: heat on the
+sensors (measured 0.48--0.49, 0.17--0.19). $s$: Thomson density level. $V^*$: ELA over model. $n$ in \SI{e19}{m^{-3}}. For comparison, below: runs with the
+limiter at \SI{0.67}{m}.}
+\label{tab:limpos}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+Model & $D_\mathrm{SOL}$ & $n_\mathrm{H}$ & D1/C1 & E1/C1 & \multicolumn{2}{c}{$\Ar$} & NMAE & $s$ & $V^*$ & \multicolumn{3}{c}{$n$ at 0, 15, \SI{19}{cm}} \\
+\cmidrule(lr){6-7}\cmidrule(lr){11-13}
+& & & & & inner & outer & & & & & & \\
+\midrule
+Bohm core & cl. & 1.5 & 0.99 & 1.37 & 0.76 & 0.91 & 0.209 & 1.72 & 0.85 & 0.92 & 1.02 & 2.08 \\
+ & cl. & 1.75 & 1.01 & 1.67 & 0.81 & 0.98 & 0.162 & 1.68 & 0.83 & 0.94 & 1.02 & 2.71 \\
+ & cl. & 2 & 1.02 & 1.91 & 0.83 & 1.02 & 0.142 & 1.68 & 0.82 & 0.95 & 1.01 & 3.25 \\
+ & 0.3 & 1.75 & 1.03 & 1.50 & 0.80 & 0.96 & 0.172 & 1.68 & 0.86 & 0.94 & 1.05 & 2.47 \\
+ & 1 & 1.75 & 1.03 & 1.26 & 0.83 & 1.01 & 0.141 & 1.57 & 0.89 & 1.00 & 1.18 & 2.15 \\
+\addlinespace
+Interchange core & cl. & 1.5 & 1.04 & 1.52 & 0.75 & 0.89 & 0.226 & 1.79 & 0.85 & 0.82 & 0.96 & 2.15 \\
+ & cl. & 1.75 & 1.01 & 1.79 & 0.80 & 0.96 & 0.174 & 1.75 & 0.83 & 0.86 & 0.98 & 2.75 \\
+ & cl. & 2 & 0.99 & 1.94 & 0.82 & 1.00 & 0.151 & 1.74 & 0.82 & 0.87 & 0.98 & 3.21 \\
+ & 0.3 & 1.75 & 1.05 & 1.62 & 0.79 & 0.95 & 0.177 & 1.71 & 0.87 & 0.86 & 1.01 & 2.47 \\
+ & 1 & 1.75 & 1.05 & 1.36 & 0.83 & 0.99 & 0.142 & 1.60 & 0.91 & 0.87 & 1.12 & 2.16 \\
+\addlinespace
+Bohm everywhere &  & 2 & 0.99 & 0.99 & 1.01 & 1.22 & 0.073 & 1.26 & 0.92 & 1.24 & 1.61 & 1.90 \\
+ &  & 2.5 & 0.99 & 1.00 & 1.19 & 1.44 & 0.233 & 1.10 & 0.91 & 1.42 & 1.89 & 2.32 \\
+Gyro-Bohm everywhere &  & 2.5 & 0.99 & 1.00 & 1.22 & 1.44 & 0.258 & 1.01 & 0.95 & 1.56 & 1.88 & 2.23 \\
+Crit. gradient everywhere &  & 2.5 & 1.01 & 1.02 & 1.15 & 1.45 & 0.208 & 1.22 & 0.89 & 1.16 & 1.90 & 2.21 \\
+ &  & 3 & 1.01 & 1.04 & 1.31 & 1.65 & 0.373 & 1.08 & 0.89 & 1.30 & 2.16 & 2.51 \\
+Edge $D_{ie}$ everywhere &  & 2.5 & 1.02 & 1.06 & 1.03 & 1.43 & 0.121 & 1.61 & 0.82 & 1.00 & 1.94 & 2.38 \\
+ &  & 3 & 1.02 & 1.06 & 1.17 & 1.65 & 0.255 & 1.49 & 0.82 & 1.05 & 2.21 & 2.69 \\
+\midrule
+\multicolumn{13}{l}{Limiter at \SI{0.67}{m}} \\
+Bohm core & 0.3 & 1.75 & 0.48 & 0.16 & 0.95 & 1.06 & 0.058 & 1.12 & 0.99 & 1.38 & 1.88 & 0.22 \\
+Interchange core & 0.3 & 1.75 & 0.44 & 0.15 & 0.95 & 0.99 & 0.053 & 1.05 & 1.12 & 1.36 & 1.67 & 0.23 \\
+Bohm everywhere &  & 2.5 & 0.75 & 0.48 & 0.99 & 1.06 & 0.043 & 1.05 & 0.98 & 1.49 & 1.52 & 0.93 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.83\textheight,keepaspectratio]{260709_limiter_position_profiles.png}
+\caption{Bohm core (left) and interchange core (right) with the limiter at \SI{0.67}{m} (dashed) and \SI{0.775}{m} (solid): midplane density and $T_e$ with the
+Thomson (black) and ELA (red) data, attenuation on the SEE chords, and heat on the limiter with the calorimeters (horizontal bars: width of each sensor).
+Vertical dotted line: $a_0$.}
+\label{fig:limposprof}
+\end{figure}
+
+\paragraph{Why.} The field at the limiter, over that at the midplane, is 8.5 at \SI{0.775}{m} and 3.1 at \SI{0.67}{m}, so the plasma of a SOL
+flux tube leaves through a smaller opening and lives longer: 155--\SI{225}{\micro s}, depending on the run and the radius, instead of 65--\SI{100}{\micro s}. That is now
+comparable to the time it takes to ionize as many ions as the tube holds (100--\SI{375}{\micro s}), so the SOL sustains itself. Table~\ref{tab:solbalance} shows
+the change in the particle balance.
+\begin{itemize}
+\item At \SI{0.67}{m} the SOL was a sink, fed in part by transport out of the core. At \SI{0.775}{m} nothing flows out of the core, or the
+SOL feeds it. $D_\mathrm{SOL}$ therefore no longer controls how much plasma is in the SOL.
+\item The dense SOL ionizes the wall neutrals before they reach the core. The neutral density at $a_0$ falls by a factor of 3--5 and
+the ionization inside $a_0$ by a factor of 2--3.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Particle balance at \SI{2.4}{ms}, with the limiter at 0.67 and \SI{0.775}{m}: Bohm core with $D_\mathrm{SOL} = \SI{0.3}{m^2/s}$ at \SI{1.75e18}{m^{-3}}, and Bohm
+on every flux tube at \SI{2.5e18}{m^{-3}}. Rates in \SI{e21}{s^{-1}}; the SOL balance is closed by the net
+source from charge exchange. $\tau_\parallel$: ions in the SOL over their loss rate along the field.}
+\label{tab:solbalance}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{Bohm core} & \multicolumn{2}{c}{Bohm everywhere} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Limiter at & \SI{0.67}{m} & \SI{0.775}{m} & \SI{0.67}{m} & \SI{0.775}{m} \\
+\midrule
+Ions in the SOL [\SI{e18}{}] & 0.38 & 1.15 & 0.68 & 1.38 \\
+$\tau_\parallel$ [\si{\micro s}] & 96 & 226 & 90 & 205 \\
+Loss along the field & 3.96 & 5.09 & 7.56 & 6.72 \\
+Ionization in the SOL & 1.62 & 4.56 & 3.61 & 7.07 \\
+Radial flow, core to SOL & 1.15 & $-0.04$ & 2.09 & $-1.01$ \\
+\midrule
+Ionization in the core & 5.93 & 2.28 & 6.44 & 3.71 \\
+Neutral density at $a_0$ [\SI{e18}{m^{-3}}] & 0.76 & 0.20 & 0.69 & 0.21 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What it means.} The calorimeters still say that the plasma falls off steeply outside $a_0$, and that Bohm-level
+transport on every flux tube spreads it too far at either position. But the inference that $D$ drops to $\sim$\SI{0.4}{m^2/s} there depended on the wrong limiter position. The
+model now lacks something that keeps the SOL empty:
+\begin{itemize}
+\item \textbf{Faster loss along the field.} The model's SOL loss has not been checked against a measurement or another calculation. This is the next step.
+\item \textbf{Fewer neutrals in the SOL.} The model fixes the neutral density at a wall \SI{4}{cm} outside $a_0$. Lowering it alone does not
+help: from 2 to \SI{1.5e18}{m^{-3}} E1/C1 falls only from 1.91 to 1.37 (Bohm core, classical SOL), and the core, already too thin, gets thinner. The neutrals would have to
+reach the core without being ionized in the SOL.
+\end{itemize}
+The reference, hot-neutral and interchange-everywhere runs were not repeated.
+
+%=======================================================================================================================
+\section{Conclusions and open items}
+\label{sec:conclusions}
+
+\begin{itemize}
+\item \textbf{The outer-chord discrepancy is a property of the model's density profile}: a peak made by ionization of the wall neutrals at the edge. It
+is not in the SEE data or the forward model, whose density level Thomson confirms.
+\item \textbf{Bohm-level transport can flatten the peak inside $a_0$}, in any of five forms, and so can hot wall neutrals. SEE, Thomson, the
+ELA and the calorimeters do not choose between a Bohm and an interchange core. The ELA limit the strength of interchange ($C \approx 10$
+rather than 100) and exclude $G_c = 0.5$.
+\item \textbf{With the limiter where it is, the peak moves into the SOL}, and no run fits the SEE outer chords or the limiter heat. The
+best-fit coefficients and neutral densities of Table~\ref{tab:fits}, and $D_\mathrm{SOL} \approx \SI{0.4}{m^2/s}$, hold only for a limiter at
+\SI{0.67}{m}.
+\item \textbf{The SOL particle balance comes before the core transport.} The SOL decides how many neutrals reach the core, so
+a comparison of core models is not meaningful until the model has the thin SOL that the calorimeters see.
+\end{itemize}
+
+\paragraph{Open items in the model.}
+\begin{itemize}
+\item \textbf{The SOL:} check the loss along the field at the real limiter position, then repeat the best runs (Sec.~\ref{sec:limpos}).
+\item \textbf{The interchange threshold:} only $G_c$ = 0.25, 0.5 and 1 and one width $w$ were run. A finer scan below 0.5 would show how well they
+are determined.
+\item \textbf{The wall neutrals:} the \SI{20}{eV} match is at the corner of its scan. A finer scan there (10--\SI{40}{eV},
+0.5--\SI{1.5e18}{m^{-3}}) would find its best; whether a wall source that hot is physical is a question for the neutral model.
+\end{itemize}
+
+\paragraph{Measurements that would help.}
+\begin{itemize}
+\item \textbf{A probe at the edge.} Outside $a_0$ it tests directly whether the SOL is full: the model has 2--\SI{3e19}{m^{-3}} at
+\SI{19}{cm} with the real limiter, and 0.1--\SI{1.4e19}{m^{-3}} with the old one. Inside $a_0$ it could separate the two cores, but only
+if the SOL is thin: from 8 to \SI{15}{cm} the density rises by 23\% (Bohm) or 3\% (interchange) with the limiter at \SI{0.67}{m}, and by 8\% or 2\% at
+\SI{0.775}{m} ($D_\mathrm{SOL} = \SI{0.3}{m^2/s}$, \SI{1.75e18}{m^{-3}}).
+\item \textbf{The neutral density or energy at the wall.} It would turn the density level from a fit into a test, and separate fueling from
+transport. So would calibrated D$_\alpha$ fibers (Sec.~\ref{sec:nodalpha}).
+\item \textbf{The ELA grids:} whether the current density in the files is already corrected for them, how many there are, and the open fraction of
+each (Sec.~\ref{sec:ela}).
+\item \textbf{Thomson at the edge}, beyond \SI{0.12}{m}, and an ensemble from the SEE day itself.
+\item \textbf{Fluctuations.} Interchange implies low-$m$ flutes where $G > G_c$, across most of the core, and none on the SOL
+flux tubes. A critical gradient implies fluctuations at the edge only, Bohm or gyro-Bohm across the whole plasma.
+\item \textbf{Held-out conditions.} Fix the transport coefficients on this day and predict other densities, gas puffs or
+days with only the neutral density free.
+\end{itemize}
+The open items on the data side are in the \diag{sec:open}.
+
+%=======================================================================================================================
+\section{Code and files}
+\label{sec:code}
+\sloppy
+
+The analysis is in \code{shinethru/compare\_to\_reduced\_model/} (run with \code{\textasciitilde/anaconda3/bin/python};
+Table~\ref{tab:scripts}) and its plots in \code{shinethru/plots/reduced\_model/}. The scans are in
+\code{integrated\_data\_analysis/reduced\_mirror\_model/} (Table~\ref{tab:scans}), each with its own \code{start\_scan.py} and a local copy of the driver. The
+ReducedMirrorTransport repository is unchanged; its \code{limiter-bias} branch must be checked out to run them.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Scripts, with what they make here.}
+\label{tab:scripts}
+\begin{tabular}{p{7.2cm}p{8.2cm}}
+\toprule
+Script & Makes \\
+\midrule
+\code{reduced\_model\_shinethru\_fraction.py} & Figs.~\ref{fig:mean27}, \ref{fig:newbest} (\diag{sec:code}) \\
+\code{reduced\_model\_vs\_data.py} & Scores of a scan: \code{fraction\_scan\_comparisons()} (Fig.~\ref{fig:fracscan}) \\
+\code{gas\_box\_2d\_profiles.py} & Figs.~\ref{fig:gasbox2d}, \ref{fig:gasboxprof} \\
+\code{drr\_ie\_profile\_scan.py}, \code{drr\_ie\_edge\_mv\_scan.py} & Figs.~\ref{fig:drrprofile}, \ref{fig:edgemv} \\
+\code{anomalous\_transport\_scan.py} & Figs.~\ref{fig:bohm}--\ref{fig:critgrad}, \ref{fig:iclocal}, \ref{fig:iccore} (arguments: figure names) \\
+\code{interchange\_drive.py} & Fig.~\ref{fig:icdrive} \\
+\code{kn1dc\_energy\_scan.py} & Fig.~\ref{fig:kn1dc} \\
+\code{reduced\_model\_thomson.py} & Figs.~\ref{fig:thomson}, \ref{fig:thomsonscan}, Table~\ref{tab:thomson} \\
+\code{reduced\_model\_ela.py} & Fig.~\ref{fig:ela}, Table~\ref{tab:ela}, measured points of the scan figures \\
+\code{limiter\_heat.py} & Figs.~\ref{fig:limerr}, \ref{fig:bohmcore}, \ref{fig:limheat} (arguments \code{error}, \code{bohm}, \code{scan}) \\
+\code{limiter\_position.py} & Figs.~\ref{fig:limposheat}, \ref{fig:limposprof}, Table~\ref{tab:limpos} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Thomson and ELA data are read by \code{thomson.py} and \code{ela.py} in \code{integrated\_data\_analysis/}; the paths are in \code{config.py}. There are two
+analyses of the ELA data: the CSV one gives the $n$ and $T_e$ drawn in the figures, the NPZ one $V^*$ and $\Gamma$.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Scans, the inputs they vary (besides the main vessel neutral density \code{nH\_at\_wall}) and where they are used.}
+\label{tab:scans}
+\begin{tabular}{p{4.6cm}p{8.9cm}l}
+\toprule
+Directory & Inputs & Sec. \\
+\midrule
+\code{impurity\_check/reference} & The reference run (= \code{Drr\_ie\_coeff\_100}) & \ref{sec:data} \\
+\code{coarse\_dens\_scan} & \code{nH\_at\_wall\_GB} (gas box) & \ref{sec:newbest} \\
+\code{drr\_ie\_profile\_scan} & \code{Drr\_ie\_coeff\_edge}, \code{Drr\_ie\_r\_rise} & \ref{sec:edged} \\
+\code{drr\_ie\_edge\_mv\_scan} & \code{Drr\_ie\_coeff\_edge} & \ref{sec:edged} \\
+\code{anomalous\_transport\_scan} & \code{D\_anom} = \code{"CritGrad"} or \code{"Bohm"}, \code{D\_anom\_coeff} ($C$), \code{D\_anom\_crit} ($g_c$),
+\code{D\_anom\_relax} & \ref{sec:anom} \\
+\code{bohm\_mv\_scan} & \code{D\_anom} = \code{"Bohm"} (two of its runs are links to the scan above) & \ref{sec:anom} \\
+\code{gyrobohm\_scan} & \code{D\_anom} = \code{"GyroBohm"} (only in this driver) & \ref{sec:anom} \\
+\code{interchange\_scan} & \code{D\_anom} = \code{"Interchange"}, \code{D\_anom\_crit} ($G_c$) & \ref{sec:interchange} \\
+\code{interchange\_core\_scan} & adds \code{D\_anom\_width} ($w$) and \code{D\_anom\_SOL} (False: none outside $a_0$) & \ref{sec:interchange} \\
+\code{limiter\_heat\_scan} & adds \code{D\_SOL\_const} ($D_\mathrm{SOL}$) & \ref{sec:bohmcore}, \ref{sec:limiter} \\
+\code{kn1dc\_energy\_scan} & \code{TH\_at\_wall} & \ref{sec:kn1dc} \\
+\code{limiter\_position\_scan} & \code{Z\_lim} = 0.775, \code{Z\_GB} = 0.80, with the inputs of the runs above & \ref{sec:limpos} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{99}
+\bibitem{rosenbluth1957} M.~N. Rosenbluth and C.~L. Longmire, Ann.\ Phys.\ \textbf{1}, 120 (1957).
+\bibitem{ryutov2011} D.~D. Ryutov, H.~L. Berk, B.~I. Cohen, A.~W. Molvik and T.~C. Simonen, Phys.\ Plasmas \textbf{18},
+092301 (2011).
+\end{thebibliography}
+
+\end{document}
